@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/encoding/hex",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/net/url",
+  "moonbitlang/core/string",
+}
+
+supported_targets = "-all+native+wasm"
+
