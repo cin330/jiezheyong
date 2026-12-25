@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="admin" content="__ADMIN__">
+<title>接着用 · 电脑收件箱</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/inbox.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <img class="logo" src="/logo.svg" alt=""><strong>接着用</strong><span class="subtitle">电脑收件箱</span>
+  <div class="spacer"></div>
+  <button id="power" role="switch" aria-checked="false" disabled><span>连接中</span><i></i></button>
+  <button class="square" id="settings" disabled data-icon="settings" title="接收设置" aria-label="接收设置"></button>
+</div></header>
+<main class="wrap">
+  <section class="banner">
+    <div class="welcome">
+      <h1 id="headline">从手机发送到电脑</h1>
+      <p id="hint">在同一 Wi-Fi 下，用手机浏览器打开地址，输入临时口令。</p>
+      <div id="connect" class="line">
+        <div><small>发送地址</small><div class="line"><a id="address" target="_blank" rel="noopener noreferrer"></a><button id="copyAddr" data-icon="copy" title="复制地址" aria-label="复制地址"></button></div></div>
+        <div><small>临时口令</small><div class="line"><b id="pin"></b><button id="rotate" data-icon="refresh" title="更换口令并断开手机" aria-label="更换口令并断开手机"></button></div></div>
+      </div>
+    </div>
+    <img class="tray" src="/tray.svg" alt="">
+  </section>
+  <div id="alert" role="alert" hidden></div>
+  <nav>
+    <button id="pending" data-icon="inbox" aria-pressed="true">待处理<span>0</span></button>
+    <button id="completed" data-icon="done" aria-pressed="false">已完成<span>0</span></button>
+    <div class="spacer"></div>
+    <div class="usage"><span id="count"></span><progress aria-label="收件箱容量" max="20" value="0"></progress></div>
+    <label class="filter"><select id="filter" aria-label="筛选类型">
+      <option value="">全部类型</option><option value="code">代码</option><option value="link">链接</option><option value="image">截图</option><option value="text">文本</option>
+    </select><span data-icon="down"></span></label>
+  </nav>
+  <div id="list"></div>
+  <footer data-icon="shield">仅保存在这台电脑 · 最多保留 20 条</footer>
+</main>
+<dialog id="modal">
+  <div class="line"><h2></h2><div class="spacer"></div><button id="close" class="square" data-icon="close" aria-label="关闭"></button></div>
+  <div id="details"></div><div class="buttons"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>
