@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>接着用 · 发送到电脑</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/send.js"></script>
+</head>
+<body class="phone">
+<main>
+  <div class="bar"><img class="logo" src="/logo.svg" alt=""><strong>接着用</strong><div class="spacer"></div><small data-icon="wifi" id="status">等待连接</small></div>
+  <section class="sender">
+    <form id="login">
+      <img src="/tray.svg" class="art" alt="">
+      <h1>连接到电脑</h1>
+      <p>输入电脑收件箱上显示的临时口令</p>
+      <input type="text" inputmode="numeric" autocomplete="one-time-code" id="pass" placeholder="000000" aria-label="6 位临时口令" pattern="[0-9]{6}" maxlength="6" required>
+      <button class="primary">连接电脑</button>
+    </form>
+    <form id="compose" hidden>
+      <h1>发送到电脑</h1><p id="destination"></p>
+      <fieldset>
+      <div class="tabs">
+        <button type="button" id="paste" data-icon="text" aria-pressed="true">粘贴内容</button>
+        <button type="button" id="pic" data-icon="image" aria-pressed="false">选择截图</button>
+      </div>
+      <div id="words">
+        <textarea placeholder="在这里粘贴文本、链接或代码…" id="content" aria-label="发送内容" spellcheck="false" autocapitalize="off"></textarea>
+        <div class="line"><label><input type="checkbox" id="code"> 标为代码</label><div class="spacer"></div><small id="bytes">0 / 64 KiB</small></div>
+      </div>
+      <div id="picture" hidden>
+        <label class="picker"><input type="file" id="file" accept="image/png,image/jpeg"><img id="preview" alt="截图预览" hidden><span data-icon="image">从相册选择截图</span><small>PNG / JPEG · 最大 10 MiB</small></label>
+      </div>
+      <button id="send" class="primary" data-icon="send">发送到电脑</button>
+      </fieldset>
+    </form>
+    <div id="message" role="status" hidden></div>
+  </section>
+  <footer data-icon="shield">HTTP 明文传输，请在可信网络发送非敏感内容</footer>
+</main></body></html>
