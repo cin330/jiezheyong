@@ -1,0 +1,7 @@
+.tools/
+_build/
+.mooncakes/
+.local/
+dist/
+config.local.ps1
+*.log
