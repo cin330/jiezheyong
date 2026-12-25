@@ -1,0 +1,30 @@
+// Generated file, DON'T EDIT IT
+package "jiezheyong/inbox"
+
+import {
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+type Problem
+
+// Types and methods
+type App
+
+#derive(@json.FromJson, @json.ToJson)
+type Index
+
+#derive(Eq, @json.FromJson, @json.ToJson)
+type Item
+
+type Pairing
+
+type Reply
+
+type Store
+
+// Type aliases
+
+// Traits

@@ -1,6 +1,8 @@
 import {
   "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
   "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/socket",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/hex",
   "moonbitlang/core/env",
@@ -11,3 +13,4 @@ import {
 
 supported_targets = "-all+native+wasm"
 
+pkgtype(kind: "executable")
