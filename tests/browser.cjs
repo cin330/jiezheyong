@@ -9,13 +9,14 @@ const { setTimeout: sleep } = require('node:timers/promises')
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'jzy-ui-'))
 const inbox = 'http://127.0.0.1:17860',
   sender = 'http://127.0.0.1:17861'
-const exe = process.argv[2] || '_build/native/debug/build/inbox.exe'
+const exe = path.resolve(process.argv[2] || '_build/native/debug/build/cmd/jiezheyong/jiezheyong.exe')
 const example = 'examples/compile.png'
 const code =
   '#include <stdio.h>\nint main(void) {\n\tint a, b;\n\n\t// 读取两个整数\n\tscanf("%d %d", &a, &b);\n\tprintf("%d\\n", a + b)\n\treturn 0;\n}\n'
 let proc, browser
 async function launch() {
   proc = spawn(exe, [], {
+    cwd: root,
     windowsHide: true,
     stdio: 'inherit',
     env: {
