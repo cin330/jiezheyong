@@ -11,5 +11,5 @@ set "JZY_BIND=127.0.0.1"
 set /p "JZY_BIND=输入这台电脑的局域网 IPv4 地址，直接回车仅在本机使用："
 echo 电脑收件箱 http://127.0.0.1:17860/   按 Ctrl+C 退出
 start "" "http://127.0.0.1:17860/"
-inbox.exe
+jiezheyong.exe
 if errorlevel 1 pause
