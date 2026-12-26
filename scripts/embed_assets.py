@@ -78,6 +78,7 @@ def main() -> None:
             '    _ => abort("embedded demo image corrupted")',
             "  }",
             "}",
+            "",
         ]
     )
 
