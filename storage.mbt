@@ -1,4 +1,5 @@
 ///|
+/// Serialized local store backed by `index.json` and an `images/` cache directory.
 struct Store {
   root : String
   export_dir : String
@@ -7,12 +8,41 @@ struct Store {
 }
 
 ///|
-fn Store::image_path(self : Store, item : Item) -> String {
+/// Create an unloaded `Store` pointing at data directory `root` and `export_dir`.
+pub fn Store::new(root : String, export_dir : String) -> Store {
+  { root, export_dir, items: [], lock: @async.Mutex(), }
+}
+
+///|
+/// Return the store data root path.
+pub fn Store::root(self : Store) -> String {
+  self.root
+}
+
+///|
+/// Return the configured screenshot export directory path.
+pub fn Store::export_dir(self : Store) -> String {
+  self.export_dir
+}
+
+///|
+/// Return a shallow copy of the current items in receipt order.
+pub fn Store::items(self : Store) -> Array[Item] {
+  self.items.copy()
+}
+
+///|
+/// Return the cached image path for an image `item`.
+pub fn Store::image_path(self : Store, item : Item) -> String {
   "\{self.root}/images/\{item.id}.\{item.ext}"
 }
 
 ///|
-async fn Store::load(self : Store) -> Unit {
+/// Load and strictly validate `index.json` and cached images from disk.
+///
+/// Creates an empty index if the directory is brand new. Refuses to start if
+/// orphaned temporary files, orphaned images, or inconsistent entries exist.
+pub async fn Store::load(self : Store) -> Unit {
   let path = self.root + "/index.json"
   if !@fs.exists(path) {
     guard !@fs.exists(path + ".tmp") &&
@@ -71,8 +101,13 @@ async fn Store::cleanup(self : Store, old : Item?) -> Unit nocancel {
 }
 
 ///|
-/// 调用方持有写锁。仅在同目录替换成功后发布内存快照。
-async fn Store::commit(self : Store, next : Array[Item], old : Item?) -> Unit {
+/// Persist `next` atomically via `index.json.tmp`, update the in-memory snapshot,
+/// and best-effort clean up any removed image cache `old`.
+pub async fn Store::commit(
+  self : Store,
+  next : Array[Item],
+  old : Item?,
+) -> Unit {
   let index : Index = { version: 1, items: next, }
   let path = self.root + "/index.json"
   @fs.write_text(path + ".tmp", @json.to_json(index).stringify(), sync=Full)
@@ -82,7 +117,8 @@ async fn Store::commit(self : Store, next : Array[Item], old : Item?) -> Unit {
 }
 
 ///|
-async fn Store::accept(
+/// Validate, deduplicate by request `key`, store image bytes if needed, and commit.
+pub async fn Store::accept(
   self : Store,
   key : String,
   mode : String,
@@ -116,7 +152,8 @@ async fn save_new(path : String, data : Bytes) -> Unit {
 }
 
 ///|
-async fn Store::export_image(self : Store, item : Item) -> String {
+/// Export a cached image item to `export_dir`, appending ` (n)` to avoid overwrites.
+pub async fn Store::export_image(self : Store, item : Item) -> String {
   @fs.mkdir(self.export_dir, allow_existing=true, recursive=true)
   let data = @fs.read_binary(self.image_path(item))
   for n in 0..<10000 {
@@ -132,7 +169,8 @@ async fn Store::export_image(self : Store, item : Item) -> String {
 }
 
 ///|
-fn Store::lookup(self : Store, id : String) -> Item raise Problem {
+/// Find an item by server-assigned `id`, raising `Reject(404, ...)` if missing.
+pub fn Store::lookup(self : Store, id : String) -> Item raise Problem {
   guard self.items.iter().find_first(i => i.id == id) is Some(i) else {
     raise Reject(404, "记录已移除")
   }

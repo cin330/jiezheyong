@@ -1,0 +1,9 @@
+import {
+  "cin330/jiezheyong",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/encoding/utf8",
+}
+
+supported_targets = "+native+wasm"
+
+pkgtype(kind: "executable")

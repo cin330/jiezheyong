@@ -1,29 +1,110 @@
 // Generated file, DON'T EDIT IT
-package "jiezheyong/inbox"
+package "cin330/jiezheyong"
 
 import {
   "moonbitlang/core/json",
 }
 
 // Values
+pub const Capacity : Int32 = 20
+
+pub const DefaultDesktopPort : Int32 = 17860
+
+pub const DefaultPhonePort : Int32 = 17861
+
+pub const MaxImage : Int32 = 10485760
+
+pub const MaxText : Int32 = 65536
+
+pub const Version : String = "0.1.0"
+
+pub fn allow_bind(String) -> Bool
+
+pub fn change(Array[Item], String, String) -> (Array[Item], Item?) raise Problem
+
+pub fn classify(String, Bool) -> (String, String)
+
+pub fn default_data_base() -> String
+
+pub fn demo_image() -> Bytes
+
+pub fn image_ext(Bytes) -> String raise Problem
+
+pub fn insert_item(Array[Item], Item) -> (Array[Item], Item?) raise Problem
+
+pub fn make_item(String, String, Bytes) -> Item raise
+
+pub fn passcode() -> String raise
+
+pub async fn run_inbox() -> Unit
+
+pub async fn run_with_config(Config) -> Unit
+
+pub async fn seed_demo(Store) -> Unit
+
+pub fn token(Int32) -> String raise
+
+pub fn valid_id(String) -> Bool
+
+pub fn web_asset(String) -> Bytes?
+
+pub fn web_asset_text(String) -> String?
 
 // Errors
-type Problem
+pub suberror Problem {
+  Reject(Int32, String)
+}
+pub fn Problem::message(Self) -> String
+pub fn Problem::status(Self) -> Int32
 
 // Types and methods
-type App
+pub struct Config {
+  bind_host : String
+  data_dir : String
+  export_dir : String
+  demo : Bool
+  desktop_port : Int32
+  phone_port : Int32
+}
+pub fn Config::from_env(demo_override? : Bool, bind_override? : String) -> Self
+pub fn Config::new(bind_host? : String, data_dir~ : String, export_dir~ : String, demo? : Bool, desktop_port? : Int32, phone_port? : Int32) -> Self
 
 #derive(@json.FromJson, @json.ToJson)
-type Index
+pub struct Index {
+  version : Int32
+  items : Array[Item]
+}
 
 #derive(Eq, @json.FromJson, @json.ToJson)
-type Item
+pub struct Item {
+  id : String
+  key : String
+  received : Int64
+  kind : String
+  text : String
+  host : String
+  ext : String
+  size : Int32
+  done : Bool
+}
 
 type Pairing
-
-type Reply
+pub fn Pairing::authorize(Self, String, Int64) -> Unit raise Problem
+pub fn Pairing::login(Self, String, Int64) -> String raise
+pub fn Pairing::new() -> Self raise
+pub fn Pairing::pin(Self) -> String
 
 type Store
+pub async fn Store::accept(Self, String, String, Bytes) -> Item
+pub async fn Store::commit(Self, Array[Item], Item?) -> Unit
+pub fn Store::export_dir(Self) -> String
+pub async fn Store::export_image(Self, Item) -> String
+pub fn Store::image_path(Self, Item) -> String
+pub fn Store::items(Self) -> Array[Item]
+pub async fn Store::load(Self) -> Unit
+pub fn Store::lookup(Self, String) -> Item raise Problem
+pub fn Store::new(String, String) -> Self
+pub fn Store::root(Self) -> String
 
 // Type aliases
 

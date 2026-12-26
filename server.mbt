@@ -1,7 +1,18 @@
 ///|
-struct App {
+/// Default loopback listen port for the desktop management interface.
+pub const DefaultDesktopPort : Int32 = 17860
+
+///|
+/// Default LAN/loopback listen port for the phone upload interface.
+pub const DefaultPhonePort : Int32 = 17861
+
+///|
+priv struct App {
   store : Store
-  mobile : String
+  desktop : String
+  mobile_host : String
+  mobile_port : Int32
+  mut mobile : String
   admin : String
   group : @async.TaskGroup
   mut access : Pairing
@@ -9,10 +20,7 @@ struct App {
 }
 
 ///|
-const Desktop = "127.0.0.1:17860"
-
-///|
-struct Reply {
+priv struct Reply {
   status : Int32
   mime : String
   data : Bytes
@@ -28,8 +36,11 @@ fn reply(value : Json, status~ : Int32 = 200) -> Reply {
 }
 
 ///|
-async fn asset(name : String, mime : String) -> Reply {
-  { status: 200, mime, data: @fs.read_binary("web/" + name), }
+fn asset(name : String, mime : String) -> Reply raise Problem {
+  match web_asset(name) {
+    Some(data) => { status: 200, mime, data, }
+    None => raise Reject(404, "资源不存在")
+  }
 }
 
 ///|
@@ -66,7 +77,8 @@ async fn App::phone(
     (Get, "/") => asset("send.html", "text/html; charset=utf-8")
     (Get, "/send.js") => asset("send.js", "text/javascript; charset=utf-8")
     (Post, "/session") => {
-      let pin = @utf8.decode(read_body(req, conn, 32)) catch {
+      let raw = read_body(req, conn, 32)
+      let pin = @utf8.decode(raw) catch {
         _ => raise Reject(400, "口令无效")
       }
       db.lock.acquire()
@@ -104,8 +116,12 @@ async fn App::open_phone(self : App) -> Unit {
   if self.listener is Some(_) {
     return
   }
-  self.access = pairing()
-  let server = @http.Server(@socket.Addr::parse(self.mobile), reuse_addr=false)
+  self.access = Pairing::new()
+  let server = @http.Server(
+    @socket.Addr::parse("\{self.mobile_host}:\{self.mobile_port}"),
+    reuse_addr=false,
+  )
+  self.mobile = server.local_addr().to_string()
   self.listener = Some(
     self.group.spawn(allow_failure=true, () => {
       defer server.close()
@@ -119,10 +135,11 @@ async fn App::manage(self : App, req : @http.RequestHeader) -> Reply {
   let db = self.store
   match (req.meth, req.path) {
     (Get, "/") => {
-      let page = @fs.read_text("web/index.html").replace_all(
-        old="__ADMIN__",
-        new=self.admin,
-      )
+      let html = match web_asset_text("index.html") {
+        Some(text) => text
+        None => raise Reject(500, "缺少管理页面资源")
+      }
+      let page = html.replace_all(old="__ADMIN__", new=self.admin)
       return {
         status: 200,
         mime: "text/html; charset=utf-8",
@@ -164,10 +181,12 @@ async fn App::manage(self : App, req : @http.RequestHeader) -> Reply {
         self.listener = None
         self.access.session = ""
         task.cancel()
-        ignore(@async.handle_cancellation(() => task.wait()))
+        task.wait() catch {
+          _ => ()
+        }
       }
     (Post, "/resume") => self.open_phone()
-    (Post, "/rotate") => self.access = pairing()
+    (Post, "/rotate") => self.access = Pairing::new()
     (Post, "/export") => {
       let item = db.lookup(id)
       guard item.kind == "image" else {
@@ -197,7 +216,7 @@ async fn App::route(
   req : @http.RequestHeader,
   conn : @http.ServerConnection,
 ) -> Reply {
-  let host = if is_admin { Desktop } else { self.mobile }
+  let host = if is_admin { self.desktop } else { self.mobile }
   guard req.headers.get("Host") == Some(host) else {
     raise Reject(403, "地址不匹配")
   }

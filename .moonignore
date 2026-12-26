@@ -1,0 +1,12 @@
+# Build and local development artifacts
+_build/
+.mooncakes/
+.tools/
+.local/
+dist/
+config.local.ps1
+*.log
+
+# Large documentation screenshots and local proposal files
+docs/*.png
+接着用-项目计划书.md

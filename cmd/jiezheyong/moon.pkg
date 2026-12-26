@@ -1,0 +1,8 @@
+import {
+  "cin330/jiezheyong" @inbox,
+  "moonbitlang/core/env",
+}
+
+supported_targets = "+native+wasm"
+
+pkgtype(kind: "executable")

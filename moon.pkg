@@ -11,6 +11,4 @@ import {
   "moonbitlang/core/string",
 }
 
-supported_targets = "-all+native+wasm"
-
-pkgtype(kind: "executable")
+supported_targets = "+native+wasm"

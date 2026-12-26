@@ -1,4 +1,5 @@
 ///|
+/// Single-session passcode pairing and throttle state for the phone endpoint.
 struct Pairing {
   pin : String
   mut failures : Int32
@@ -8,12 +9,27 @@ struct Pairing {
 }
 
 ///|
-fn pairing() -> Pairing raise {
+/// Create a new pairing state with a freshly generated 6-digit passcode.
+pub fn Pairing::new() -> Pairing raise {
   { pin: passcode(), failures: 0, blocked_until: 0L, session: "", expires: 0L, }
 }
 
 ///|
-fn Pairing::login(self : Pairing, pin : String, now : Int64) -> String raise {
+/// Return the active 6-digit passcode.
+pub fn Pairing::pin(self : Pairing) -> String {
+  self.pin
+}
+
+///|
+/// Verify `pin` at timestamp `now` (Unix ms) and issue a replacement session token.
+///
+/// Five consecutive failures pause authentication for 60 seconds (`429`).
+/// A valid login invalidates any prior phone session and lasts 10 minutes.
+pub fn Pairing::login(
+  self : Pairing,
+  pin : String,
+  now : Int64,
+) -> String raise {
   if now < self.blocked_until {
     raise Reject(429, "验证已暂停，请稍后重试")
   }
@@ -33,7 +49,8 @@ fn Pairing::login(self : Pairing, pin : String, now : Int64) -> String raise {
 }
 
 ///|
-fn Pairing::authorize(
+/// Verify that `session` matches the active session and has not expired at `now`.
+pub fn Pairing::authorize(
   self : Pairing,
   session : String,
   now : Int64,
@@ -44,7 +61,8 @@ fn Pairing::authorize(
 }
 
 ///|
-fn allow_bind(host : String) -> Bool {
+/// Check whether `host` is a loopback (`127.0.0.1`) or RFC 1918 private IPv4 address.
+pub fn allow_bind(host : String) -> Bool {
   if host == "127.0.0.1" {
     return true
   }

@@ -1,20 +1,41 @@
 ///|
-const Capacity = 20
+/// Maximum number of items kept across pending and completed lists.
+pub const Capacity : Int32 = 20
 
 ///|
-const MaxText = 65536
+/// Maximum UTF-8 byte length for a text, link, or code item (64 KiB).
+pub const MaxText : Int32 = 65536
 
 ///|
-const MaxImage = 10485760
+/// Maximum byte length for a PNG or JPEG screenshot (10 MiB).
+pub const MaxImage : Int32 = 10485760
 
 ///|
-suberror Problem {
+/// Application error carrying an HTTP status code and user-facing message.
+pub suberror Problem {
   Reject(Int32, String)
 }
 
 ///|
+/// Return the HTTP status code associated with a `Problem`.
+pub fn Problem::status(self : Problem) -> Int32 {
+  match self {
+    Reject(code, _) => code
+  }
+}
+
+///|
+/// Return the user-facing message associated with a `Problem`.
+pub fn Problem::message(self : Problem) -> String {
+  match self {
+    Reject(_, msg) => msg
+  }
+}
+
+///|
+/// A single inbox entry received from a phone browser.
 #derive(ToJson, FromJson, Eq)
-struct Item {
+pub struct Item {
   id : String
   key : String
   received : Int64
@@ -27,20 +48,23 @@ struct Item {
 }
 
 ///|
+/// Persisted JSON snapshot format stored in `index.json`.
 #derive(ToJson, FromJson)
-struct Index {
+pub struct Index {
   version : Int32
   items : Array[Item]
 }
 
 ///|
-fn token(n : Int32) -> String raise {
+/// Generate a lowercase hexadecimal random token of `n` random bytes.
+pub fn token(n : Int32) -> String raise {
   guard @env.rand(n) is Some(data) else { fail("系统随机源不可用") }
   @hex.encode(data)
 }
 
 ///|
-fn passcode() -> String raise {
+/// Generate a 6-digit temporary numeric passcode (leading zeros preserved).
+pub fn passcode() -> String raise {
   guard @env.rand(6) is Some(data) else { fail("系统随机源不可用") }
   let mut s = ""
   for b in data {
@@ -50,14 +74,19 @@ fn passcode() -> String raise {
 }
 
 ///|
-fn valid_id(value : String) -> Bool {
+/// Check whether `value` is a valid 32-character lowercase hexadecimal ID.
+pub fn valid_id(value : String) -> Bool {
   value.length() == 32 &&
   value.iter().all(c => c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
 }
 
 ///|
-/// 仅对单独一条、无用户凭据的网页地址提供打开操作。
-fn classify(text : String, code : Bool) -> (String, String) {
+/// Classify text into `("code", "")`, `("link", host)`, or `("text", "")`.
+///
+/// Only a standalone HTTP/HTTPS URL without userinfo, whitespace, control
+/// characters, or backslashes is recognized as a link. Manual code marking
+/// always takes precedence.
+pub fn classify(text : String, code : Bool) -> (String, String) {
   if code {
     return ("code", "")
   }
@@ -77,7 +106,8 @@ fn classify(text : String, code : Bool) -> (String, String) {
 }
 
 ///|
-fn image_ext(data : Bytes) -> String raise Problem {
+/// Validate image size and file signature, returning `"png"` or `"jpg"`.
+pub fn image_ext(data : Bytes) -> String raise Problem {
   guard data.length() <= MaxImage else {
     raise Reject(413, "截图超过 10 MiB")
   }
@@ -95,7 +125,8 @@ fn image_ext(data : Bytes) -> String raise Problem {
 }
 
 ///|
-fn make_item(key : String, mode : String, data : Bytes) -> Item raise {
+/// Validate raw upload bytes and build a new `Item` with server-generated ID and timestamp.
+pub fn make_item(key : String, mode : String, data : Bytes) -> Item raise {
   guard valid_id(key) else { raise Reject(400, "请求编号无效") }
   let size = data.length()
   let id = token(16)
@@ -127,8 +158,11 @@ fn make_item(key : String, mode : String, data : Bytes) -> Item raise {
 }
 
 ///|
-/// 索引按提交顺序保存，避免同时刻的两条记录排序不稳定。
-fn insert_item(
+/// Append `item` to a copy of `items`, enforcing the 20-item capacity policy.
+///
+/// When full, the earliest received completed item is evicted and returned.
+/// If all 20 items are still pending, raises `Reject(409, ...)`.
+pub fn insert_item(
   items : Array[Item],
   item : Item,
 ) -> (Array[Item], Item?) raise Problem {
@@ -147,7 +181,8 @@ fn insert_item(
 }
 
 ///|
-fn change(
+/// Apply a state transition (`"done"`, `"restore"`, or `"delete"`) to the item with `id`.
+pub fn change(
   items : Array[Item],
   id : String,
   action : String,
