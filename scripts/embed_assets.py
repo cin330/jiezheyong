@@ -23,8 +23,8 @@ def format_multiline_string(text: str) -> str:
     # Normalize CRLF to LF for deterministic cross-platform builds.
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
     lines = normalized.split("\n")
-    # Preserve exact trailing newline if present; MoonBit #| joins lines with \n.
-    return "\n".join(f"    #|{line}" for line in lines)
+    # Match `moon fmt` canonical indentation inside `Some(( ... ),)`.
+    return "\n".join(f"          #|{line}" for line in lines)
 
 
 def format_bytes_hex(data: bytes) -> str:
@@ -48,7 +48,9 @@ def main() -> None:
         content = (ROOT / rel).read_text(encoding="utf-8")
         out.append(f'    "{key}" =>')
         out.append("      Some(")
+        out.append("        (")
         out.append(format_multiline_string(content))
+        out.append("        ),")
         out.append("      )")
 
     out.extend(
@@ -72,9 +74,10 @@ def main() -> None:
             "  let hex_lines =",
             format_bytes_hex(DEMO_IMAGE.read_bytes()),
             '  let compact = hex_lines.replace_all(old="\\n", new="")',
-            '  @hex.decode(compact) catch { _ => abort("embedded demo image corrupted") }',
+            "  @hex.decode(compact) catch {",
+            '    _ => abort("embedded demo image corrupted")',
+            "  }",
             "}",
-            "",
         ]
     )
 
