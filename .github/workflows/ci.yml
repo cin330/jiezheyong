@@ -50,18 +50,26 @@ jobs:
           moon check --deny-warn --target native
           moon check --deny-warn --target wasm
 
-      - name: Test (native & wasm)
+      - name: Test debug (native & wasm)
         run: |
           moon test --deny-warn --target native
           moon test --deny-warn --target wasm
 
-      - name: Build release binary and run examples
+      - name: Test release (native & wasm)
+        run: |
+          moon test --deny-warn --target native --release
+          moon test --deny-warn --target wasm --release
+
+      - name: Build release binary, run examples and CLI smoke checks
         run: |
           moon build --release --target native
           moon run examples/basic --target native
           moon run cmd/jiezheyong --target native -- --version
+          moon run cmd/jiezheyong --target native -- inspect examples/compile.png
+          moon run cmd/jiezheyong --target native -- qr "http://192.168.1.42:17861/"
+          moon run cmd/jiezheyong --target native -- doctor
 
-      - name: Verify formatting, interfaces, embedded assets, and package list
+      - name: Verify formatting, interfaces, embedded assets, ZIP interop and package list
         if: ${{ matrix.os == 'ubuntu-latest' }}
         run: |
           moon fmt

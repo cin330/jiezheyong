@@ -3,44 +3,104 @@
 [![CI](https://github.com/cin330/jiezheyong/actions/workflows/ci.yml/badge.svg)](https://github.com/cin330/jiezheyong/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/cin330/jiezheyong/blob/main/LICENSE)
 
-手机把截图、链接和代码发给电脑，回到桌前就能从一份待处理列表继续工作。手机只需浏览器，电脑运行一个独立自包含的 MoonBit Native 进程（静态页面与演示样例已编译内嵌，无外部依赖）。
+基于 **MoonBit 1.0** 编写的零第三方依赖局域网「手机 → 电脑」收件箱与生态基础工具包。手机端只需浏览器即可扫码直连，把报错截图、题目链接与代码片段发送到电脑端同一份待处理列表；电脑端运行一个自包含的 MoonBit Native 单二进制进程（静态网页与演示素材均已编译内嵌，无外部依赖）。
+
+除端到端收件箱应用外，本项目内置 **4 个零依赖、支持 Native 与 Wasm 双后端的纯 MoonBit 可复用子包**：
+
+| 模块 / 子包 | 核心能力 | 复用场景 |
+| --- | --- | --- |
+| `cin330/jiezheyong` | 收件分类、私网绑定白名单、6 位口令限流会话、20 条容量淘汰状态机、v1/v2 原子持久化存储、SSE 实时推送双端 HTTP 服务 | 局域网工具、嵌入式本地 Web 服务 |
+| `cin330/jiezheyong/qrcode` | 纯 MoonBit ISO/IEC 18004 二维码编码器：$GF(2^8)$ Reed-Solomon 纠错、V1–V10、BCH(15,5)/BCH(18,6)、8 掩码四规则惩罚评分、SVG/终端半块渲染与反解校验 | CLI/Web 扫码登录、离线二维码生成 |
+| `cin330/jiezheyong/imgcheck` | 纯 MoonBit PNG（RFC 2083 逐块 CRC-32、IHDR/PLTE/IDAT/pHYs/IEND）与 JPEG（ITU-T T.81 SOF0/SOF2/SOS/EOI、EXIF 大小端方向、JFIF DPI）结构解析与像素炸弹防御 | 文件上传安全校验、图片元信息提取 |
+| `cin330/jiezheyong/highlight` | 纯 MoonBit 9 语言启发式识别（C/C++/MoonBit/Python/Java/JS/Rust/Shell/JSON）、多行状态机无损词法高亮器、防 XSS HTML 与 ANSI 终端渲染及缩进指标分析 | 文档/静态站生成、终端代码预览、代码分析 |
+| `cin330/jiezheyong/archive` | 纯 MoonBit FIPS 180-4 SHA-256、IEEE CRC-32、RFC 1951 LZ77/Fixed-Huffman DEFLATE 压缩与全块型（Stored/Fixed/Dynamic）INFLATE 解压、PKWARE ZIP 读写与 ZipSlip 防护、Markdown+SHA-256 归档导出 | 零依赖 ZIP 打包解压、校验和归档、离线导出 |
 
 [系统设计](https://github.com/cin330/jiezheyong/blob/main/docs/%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1.md) · [验收与试用记录](https://github.com/cin330/jiezheyong/blob/main/docs/%E9%AA%8C%E6%94%B6%E8%AE%B0%E5%BD%95.md) · [mooncakes.io 文档](https://mooncakes.io/docs/cin330/jiezheyong) · [MIT 许可](https://github.com/cin330/jiezheyong/blob/main/LICENSE)
 
 ![接着用，电脑收件箱](https://raw.githubusercontent.com/cin330/jiezheyong/main/docs/inbox.png)
 
-## 快速安装与体验
+## 快速安装与使用
 
 ### 方式一：通过 `mooncakes.io` 安装 CLI
 
-已安装支持 `moonbitlang/core/async` 的 MoonBit 工具链（1.0.0-rc3+）时，可直接全局安装：
+已安装 MoonBit 工具链（`moonc >= 1.0.0-rc3`）时，可直接全局安装：
 
 ```bash
 moon install cin330/jiezheyong/cmd/jiezheyong
 jiezheyong --demo
 ```
 
-或在指定私网 IPv4 地址上监听手机端：
+或在指定私网 IPv4 地址上监听，并在终端打印可扫描二维码：
 
 ```bash
-jiezheyong --bind 192.168.1.42
+jiezheyong serve --bind 192.168.1.42 --qr
 ```
 
-启动后在电脑打开 [收件箱](http://127.0.0.1:17860/)，演示模式下打开 [本机模拟手机端](http://127.0.0.1:17861/) 输入电脑显示的六位口令即可体验。
+常用 CLI 子命令：
+
+```bash
+jiezheyong serve --demo                      # 隔离回环演示模式（含 PTA 样例）
+jiezheyong list --pending                    # 在终端列出待处理记录并 ANSI 语法高亮
+jiezheyong export archive.zip                # 打包导出标准 ZIP + Markdown + SHA-256 清单
+jiezheyong inspect examples/compile.png      # 校验 PNG/JPEG 结构、CRC-32、分辨率、EXIF 与 SHA-256
+jiezheyong inspect model.mbt                 # 识别代码语言、分析缩进指标并输出终端高亮预览
+jiezheyong qr "http://192.168.1.42:17861/"   # 生成终端或 --svg 文件二维码
+jiezheyong verify                            # 校验本地索引、图片完整性和孤立缓存
+jiezheyong doctor                            # 检查目录、端口与配置状态
+```
 
 ### 方式二：Windows 便携包
 
-下载并解压 `dist\Jiezheyong-windows-x64.zip` 后：
+解压 `dist\Jiezheyong-windows-x64.zip` 后：
 
-- **本机演示**　双击解压目录的 `demo.cmd`。首次启动会装入一组模拟 PTA 编译错误的材料。点击发送地址，在第二个标签页输入临时口令即可体验手机端。演示只绑定回环地址，独立保存记录。
-- **实际收发**　双击解压目录的 `start.cmd`，输入本机连接可信 Wi-Fi 的私有 IPv4 地址，留空则仅可本机访问。电脑打开 [收件箱](http://127.0.0.1:17860/)，用手机浏览器打开页面显示的发送地址，输入六位口令。若浏览器先于服务启动，请刷新页面。
-- **结束使用**　电脑右上角开关可单独暂停接收。按控制台里的 Ctrl+C 退出整个程序。只退出浏览器标签页不会关闭服务。
+- **本机演示**：双击 `demo.cmd`，电脑打开 [收件箱](http://127.0.0.1:17860/)，点击发送地址或扫码进入 [本机模拟手机端](http://127.0.0.1:17861/)，输入六位临时口令即可体验。
+- **实际收发**：双击 `start.cmd`，输入本机可信局域网私有 IPv4 地址，用手机扫码或打开地址并输入口令。
+- **实时同步与归档**：电脑端通过 SSE（`/events`）实时更新，支持关键词搜索、一键另存截图与一键导出 `.zip` 归档（内含 Markdown 笔记与 SHA-256 校验清单）。
 
-**只在可信局域网发送非敏感资料。** HTTP 传输未加密，口令只用于访问控制。不要开放公网端口。管理页仅限本机，可访问本机服务的程序也能读取该页。
+**只在可信局域网发送非敏感资料。** 首版 HTTP 明文传输，口令仅用于访问控制，请勿开放公网端口。
 
-## 从源码构建与运行
+## 作为 MoonBit 库使用（可执行文档测试）
 
-使用包含 `moonbitlang/core/async` 的 MoonBit 工具链。本项目验证版本为 `moonc 1.0.0-rc3`、`moon 0.1.20261218`。Windows 原生构建还需 x64 MSVC C++ 工具和 Windows SDK。
+添加依赖：
+
+```bash
+moon add cin330/jiezheyong
+```
+
+下面示例直接由 `moon test` 编译并执行校验：
+
+```mbt check
+///|
+test "README end-to-end library showcase" {
+  // 1. Content classification & private IPv4 allowlist
+  assert_eq(@jiezheyong.classify("https://pintia.cn/problem-sets/42", false), (
+    "link", "pintia.cn",
+  ))
+  assert_eq(@jiezheyong.classify("https://pintia.cn/", true), ("code", ""))
+  assert_true(@jiezheyong.allow_bind("192.168.1.42"))
+  assert_false(@jiezheyong.allow_bind("0.0.0.0"))
+
+  // 2. Full PNG structural inspection (RFC 2083 CRC-32 + IHDR dimensions)
+  let info = @jiezheyong.inspect_image(@jiezheyong.demo_image())
+  assert_eq(info.width, 580)
+  assert_eq(info.height, 230)
+
+  // 3. Single-session pairing with throttle & timeout
+  let pairing = @jiezheyong.Pairing::new()
+  let session = pairing.login(pairing.pin(), 1000L)
+  pairing.authorize(session, 2000L)
+}
+```
+
+也可以直接运行覆盖全部 4 个子包的最小示例：
+
+```bash
+moon run examples/basic --target native
+```
+
+## 从源码构建与测试
+
+要求 `moonc >= 1.0.0-rc3`（包含 `moonbitlang/core/async`）；Windows 原生构建需 x64 MSVC C++ 工具与 Windows SDK：
 
 ```powershell
 git clone https://github.com/cin330/jiezheyong.git
@@ -50,96 +110,40 @@ moon check --deny-warn --target native
 moon check --deny-warn --target wasm
 moon test --deny-warn --target native
 moon test --deny-warn --target wasm
+moon test --deny-warn --target native --release
 moon build --release --target native
 moon run cmd/jiezheyong --target native -- --demo
 ```
 
-编译后的独立可执行文件位于 `_build\native\release\build\cmd\jiezheyong\jiezheyong.exe`（Linux / macOS 为 `jiezheyong`），静态页面与演示图片均已内嵌，可在任意工作目录直接启动。
+独立编译产物位于 `_build\native\release\build\cmd\jiezheyong\jiezheyong.exe`（Linux / macOS 为 `jiezheyong`），静态网页与演示截图已编译内嵌，可在任意工作目录启动。
 
-若已装多个 C 编译器，在 VS 开发者环境可用 `$env:MOON_CC = (Get-Command cl.exe).Source` 选择 MSVC。
+**生成 Windows 便携包**：在干净的 Git 目录运行 `.\scripts\package.ps1`，产物为 `dist\Jiezheyong-windows-x64.zip`。修改 `web/` 或 `examples/compile.png` 后运行 `python scripts/embed_assets.py` 同步 [assets.mbt](https://github.com/cin330/jiezheyong/blob/main/assets.mbt)。
 
-**生成 Windows 便携包**　在干净的 Windows Git 工作目录运行 `.\scripts\package.ps1`，产物为 `dist\Jiezheyong-windows-x64.zip`。
-
-## 作为 MoonBit 库使用与最小示例
-
-根包 `cin330/jiezheyong` 导出了收件分类、地址白名单、会话限流、20 条容量状态机、原子持久化存储与 HTTP 启动入口，可在其他 MoonBit 项目中复用：
-
-```bash
-moon add cin330/jiezheyong
-```
-
-运行仓库内置的最小可运行示例（无需手动建库，自动使用临时目录并清理）：
-
-```bash
-moon run examples/basic --target native
-```
-
-最小调用片段见 [examples/basic/main.mbt](https://github.com/cin330/jiezheyong/blob/main/examples/basic/main.mbt)：
-
-```moonbit
-let store = @jiezheyong.Store::new(root, root + "/saved")
-store.load()
-let item = store.accept(
-  @jiezheyong.token(16),
-  "text",
-  b"https://pintia.cn/problem-sets/994805342720868352",
-)
-// item.kind == "link", item.host == "pintia.cn"
-```
-
-## 三分钟演示
-
-1. 首次本机演示已有样例。要自行复现，从空的正式库开始，在手机端依次提交 [编译错误截图](https://github.com/cin330/jiezheyong/blob/main/examples/compile.png)、`https://pintia.cn/` 和以下内容，最后一次勾选「标为代码」。每次看到保存回执后再发下一条。
-2. 在电脑端打开题目、复制完整代码，点截图查看原图，再连点两次「保存到目录」。检查缩进和空行、两个同名文件的序号。示例代码故意少了一个分号。
-3. 分别点击「完成」，待处理列表清空。进入「已完成」恢复一条，重启服务后刷新浏览器，检查状态仍在。
-
-```c
-#include <stdio.h>
-int main(void) {
-    int a, b;
-
-    // 读取两个整数
-    scanf("%d %d", &a, &b);
-    printf("%d\n", a + b)
-    return 0;
-}
-```
-
-## 命令行参数与环境变量
-
-CLI 支持 `--demo`、`--bind <ip>`、`--version`（`-v`）和 `--help`（`-h`）。也可使用环境变量配置（示例见 [config.example.ps1](https://github.com/cin330/jiezheyong/blob/main/config.example.ps1)）：
+## 环境变量与约束
 
 | 环境变量 | 默认值 | 用途 |
 | --- | --- | --- |
-| `JZY_BIND` | `127.0.0.1` | 手机端监听地址，固定端口 17861。可改成本机 `10.x`、`172.16–31.x` 或 `192.168.x` 私网地址 |
-| `JZY_DATA` | Windows: `%LOCALAPPDATA%/Jiezheyong/data`<br>Linux/macOS: `$XDG_DATA_HOME/jiezheyong/data` 或 `~/.local/share/jiezheyong/data` | 保存索引、实例锁和图片缓存 |
-| `JZY_EXPORT` | 同上根目录下的 `saved` | 另存目录，支持设置独立的可写路径 |
-| `JZY_DEMO` | `0` | 设为 `1` 时强制回环，改用独立 `demo` 数据与导出目录 |
+| `JZY_BIND` | `127.0.0.1` | 手机端监听私网 IPv4（`10.x`、`172.16–31.x`、`192.168.x` 或 `127.0.0.1`） |
+| `JZY_DATA` | Windows: `%LOCALAPPDATA%/Jiezheyong/data`<br>Linux/macOS: `$XDG_DATA_HOME/jiezheyong/data` 或 `~/.local/share/jiezheyong/data` | 索引 `index.json`、实例锁与图片缓存 |
+| `JZY_EXPORT` | 同上根目录下的 `saved` | 截图另存与 ZIP 归档导出目录 |
+| `JZY_DEMO` | `0` | 设为 `1` 时强制回环并使用独立 `demo` 目录 |
 
-- 一次一个手机会话，闲置十分钟后重新验证。输错五次暂停验证一分钟。失败时保持手机页面，直接重试原草稿。
-- 一次发一条。UTF-8 正文最多 64 KiB，PNG/JPEG 最多 10 MiB。图片做文件签名和大小校验。代码需手动标记，单独的 HTTP(S) 地址识别为链接。
-- 待处理与已完成共用 20 条。满额优先移除最早接收的已完成项。全待处理时拒绝新条目。另存文件独立保留。
-- 手机无法连接时，检查地址、17861 端口、防火墙及无线网络的设备隔离。禁止互访的网络需先获得许可再更换网络。索引异常时先备份整个数据目录，详见[故障恢复说明](https://github.com/cin330/jiezheyong/blob/main/docs/%E7%B3%BB%E7%BB%9F%E8%AE%BE%E8%AE%A1.md)。
+- 一次仅保留一个手机会话，闲置 10 分钟失效，口令连错 5 次锁定 1 分钟。
+- UTF-8 文本上限 64 KiB，PNG/JPEG 图片上限 10 MiB 且执行完整块结构、CRC-32、EXIF 方向与像素炸弹检查（默认上限 16384×16384 / 64M 像素）。
+- 待处理与已完成共用 20 条容量，满额优先淘汰最早接收的已完成项；全待处理时返回 `409` 并保留手机端草稿。
 
-## 自动化验证
+## 自动化验证与 CI
 
-- **MoonBit 单元与集成测试（14 项，Native 与 Wasm 双后端通过）**：覆盖分类规则、私网白名单、口令限流、UTF-8 与 PNG/JPEG 签名校验、20 条容量淘汰、磁盘故障与孤立文件拦截、内嵌资源完整性、演示种子以及基于真实 `@http.Server` 的双端隔离与全流程 HTTP 集成测试。
-- **GitHub Actions CI**：在 Ubuntu、macOS、Windows 三平台自动运行 `moon check --deny-warn`、`moon test --deny-warn`、`moon build --release --target native`、最小示例、`moon fmt`、`moon info` 及资源内嵌一致性校验。
-- **浏览器端到端测试**：另需 Node.js、Playwright 和 Chromium。先关闭占用 17860、17861 的服务，完成上述 Release 构建后执行：
+- **MoonBit 测试（Native & Wasm 双后端、Debug & Release 全通过）**：覆盖 `qrcode`（ISO 18004 Annex I RS 向量、BCH、V1–V10 与矩阵反解）、`imgcheck`（CRC-32、PNG/JPEG 畸形用例、EXIF 旋转、像素炸弹）、`highlight`（9 语言识别、无损往返、XSS 转义）、`archive`（FIPS 180-4 SHA-256、RFC 1951 DEFLATE/INFLATE、PKWARE ZIP、ZipSlip 防护）以及核心存储、v1 索引升级与真实双端 HTTP/SSE 集成测试。
+- **GitHub Actions CI**：在 Ubuntu、macOS、Windows 三平台自动执行 `moon check --deny-warn`、Debug 与 Release 双模式测试、独立二进制构建、CLI 冒烟检查、`moon fmt`、`moon info`、内嵌资源一致性与 `moon package --list`。
+- **Playwright 浏览器端到端测试**（在空临时目录启动独立 `jiezheyong.exe`）：
 
 ```powershell
-npm install --no-save --package-lock=false --prefix .tools/browser playwright@1.63.0
-$env:NODE_PATH = (Resolve-Path .tools/browser/node_modules).Path
-.\.tools\browser\node_modules\.bin\playwright.cmd install chromium
 node tests/browser.cjs _build/native/release/build/cmd/jiezheyong/jiezheyong.exe
 ```
 
-修改 `web/` 或 `examples/compile.png` 后，运行 `python scripts/embed_assets.py` 即可重新生成 `assets.mbt`。
-
-自动化记录来自同一台电脑上的测试环境。实体手机和现有工具的三轮计时仍待进行，见[验收记录](https://github.com/cin330/jiezheyong/blob/main/docs/%E9%AA%8C%E6%94%B6%E8%AE%B0%E5%BD%95.md)。
-
 ## 技术与来源
 
-项目使用 [MoonBit Core](https://github.com/moonbitlang/core) 提供的 async、HTTP、文件系统和 URL 解析能力，标准库采用 Apache-2.0，发行包附许可与声明。两个页面均使用原生 HTML、CSS 和 JavaScript，无外部 CDN。矢量插画与示例页面随项目提供。[LocalSend](https://github.com/localsend/localsend) 和 [PairDrop](https://github.com/schlagmichdoch/PairDrop) 用于对照试用，未移植其代码。
+项目仅依赖 [MoonBit Core](https://github.com/moonbitlang/core)（Apache-2.0），四个核心子包（`qrcode`、`imgcheck`、`highlight`、`archive`）均为零第三方依赖的纯 MoonBit 原创实现。前端双页面使用原生 HTML、CSS 与 JavaScript，无外部 CDN。[LocalSend](https://github.com/localsend/localsend) 和 [PairDrop](https://github.com/schlagmichdoch/PairDrop) 仅用于体验对照，未移植其代码。
 
-项目按 [MoonBit 线上开源黑客松](https://moonbitlang.github.io/Hackathon2026/) 的公开要求组织。AI 辅助设计、编码、测试和文档整理，参赛者需自行掌握技术选择并核实实际效果。
+本项目按 [MoonBit 线上开源黑客松 2026](https://moonbitlang.github.io/Hackathon2026/) 公开要求开发。

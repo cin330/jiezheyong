@@ -16,7 +16,7 @@ try {
     $files = git -c core.quotepath=false ls-files
     if ($LASTEXITCODE -ne 0 -or !$files) { throw 'Run from a Git checkout' }
     foreach ($file in $files) {
-        if ($file -notmatch '^(cmd/|web/|docs/|examples/|tests/|scripts/|[^/]+\.(cmd|mbt|mbti|md)$|config\.example\.ps1$|moon\.(mod|pkg)$|\.moonignore$|LICENSE$)') { continue }
+        if ($file -notmatch '^(cmd/|qrcode/|imgcheck/|highlight/|archive/|web/|docs/|examples/|tests/|scripts/|[^/]+\.(cmd|mbt|mbti|md)$|config\.example\.ps1$|moon\.(mod|pkg)$|\.moonignore$|LICENSE$)') { continue }
         $target = Join-Path $folder $file
         New-Item -ItemType Directory -Path (Split-Path $target -Parent) -Force | Out-Null
         Copy-Item -LiteralPath $file -Destination $target
