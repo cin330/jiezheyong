@@ -1,0 +1,93 @@
+// Generated file, DON'T EDIT IT
+package "cin330/jiezheyong/highlight"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn analyze_metrics(String, Language) -> CodeMetrics
+
+pub fn detect_language(String) -> Language
+
+pub fn escape_html(String) -> String
+
+pub fn highlight(String, language? : Language) -> HighlightResult
+
+pub fn normalize_newlines(String) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct CodeMetrics {
+  language : Language
+  line_count : Int32
+  non_empty_lines : Int32
+  max_line_length : Int32
+  indent_style : IndentStyle
+  has_crlf : Bool
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct HighlightResult {
+  language : Language
+  metrics : CodeMetrics
+  lines : Array[Array[Token]]
+}
+pub fn HighlightResult::reconstruct(Self) -> String
+pub fn HighlightResult::to_ansi(Self, max_lines? : Int32) -> String
+pub fn HighlightResult::to_html_lines(Self, max_lines? : Int32) -> Array[String]
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum IndentStyle {
+  None
+  Spaces(Int32)
+  Tabs
+  Mixed
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum Language {
+  C
+  Cpp
+  MoonBit
+  Python
+  Java
+  JavaScript
+  Rust
+  Shell
+  Json
+  Plain
+}
+pub fn Language::file_ext(Self) -> String
+pub fn Language::id(Self) -> String
+pub fn Language::label(Self) -> String
+pub fn Language::parse(String) -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct Token {
+  kind : TokenKind
+  text : String
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum TokenKind {
+  Plain
+  Keyword
+  TypeName
+  StringLit
+  NumberLit
+  Comment
+  Preprocessor
+  Operator
+  Function
+  Punctuation
+  Decorator
+}
+pub fn TokenKind::css_class(Self) -> String
+
+// Type aliases
+
+// Traits
