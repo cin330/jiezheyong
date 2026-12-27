@@ -1,0 +1,89 @@
+// Generated file, DON'T EDIT IT
+package "cin330/jiezheyong/imgcheck"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn crc32(BytesView) -> UInt32
+
+pub fn crc32_update(UInt32, BytesView) -> UInt32
+
+pub fn inspect(Bytes, limits? : CheckLimits) -> ImageInfo raise ImageError
+
+pub fn inspect_jpeg(Bytes, limits? : CheckLimits) -> ImageInfo raise ImageError
+
+pub fn inspect_png(Bytes, limits? : CheckLimits) -> ImageInfo raise ImageError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror ImageError {
+  EmptyData
+  TooLarge(Int32, Int32)
+  UnknownSignature
+  Truncated(String)
+  BadCrc(String, UInt32, UInt32)
+  InvalidHeader(String)
+  MissingRequiredSection(String)
+  TrailingData(Int32)
+  InvalidDimensions(Int32, Int32)
+  PixelBomb(Int32, Int32, Int64)
+}
+pub fn ImageError::http_status(Self) -> Int32
+pub fn ImageError::summary(Self) -> String
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct CheckLimits {
+  max_bytes : Int32
+  max_width : Int32
+  max_height : Int32
+  max_pixels : Int64
+}
+pub fn CheckLimits::default() -> Self
+pub fn CheckLimits::new(max_bytes? : Int32, max_width? : Int32, max_height? : Int32, max_pixels? : Int64) -> Self
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum ColorModel {
+  Grayscale
+  Rgb
+  Indexed
+  GrayscaleAlpha
+  Rgba
+  YCbCr
+  Cmyk
+  Unknown(Int32)
+}
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub(all) enum ImageFormat {
+  Png
+  Jpeg
+}
+pub fn ImageFormat::ext(Self) -> String
+pub fn ImageFormat::mime(Self) -> String
+
+#derive(Eq, @debug.Debug, @json.ToJson)
+pub struct ImageInfo {
+  format : ImageFormat
+  width : Int32
+  height : Int32
+  display_width : Int32
+  display_height : Int32
+  bit_depth : Int32
+  color_model : ColorModel
+  has_alpha : Bool
+  interlaced : Bool
+  progressive : Bool
+  orientation : Int32
+  byte_size : Int32
+  chunk_count : Int32
+  dpi_x : Int32
+  dpi_y : Int32
+}
+
+// Type aliases
+
+// Traits
