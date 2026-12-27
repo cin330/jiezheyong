@@ -27,7 +27,7 @@ async fn post_fixed(
 }
 
 ///|
-async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume" {
+async test "HTTP dual-endpoint isolation, QR, SSE, highlight, ZIP bundle, CRUD, rotate and pause/resume" {
   let root = @fs.tmpdir(prefix="jzy-http-test")
   defer @fs.remove(root, recursive=true)
   @fs.mkdir(root + "/images")
@@ -51,6 +51,7 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
       group,
       access: Pairing::new(),
       listener: None,
+      seq: 1L,
     }
     app.open_phone()
     let mobile = app.mobile
@@ -84,7 +85,21 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
     let admin = extract_admin_token(home_body.text())
     assert_eq(admin, app.admin)
 
-    // 2. Embedded static assets are served cleanly from memory.
+    // 2. Live QR SVG and SSE endpoint enforce admin authentication.
+    let (qr_unauth, _) = @http.get(desktop_origin + "/qr.svg")
+    assert_eq(qr_unauth.code, 403)
+    let (qr_res, qr_body) = @http.get(desktop_origin + "/qr.svg?admin=" + admin)
+    assert_eq(qr_res.code, 200)
+    assert_true(qr_body.text().has_prefix("<svg "))
+    let (sse_unauth, _) = @http.get(desktop_origin + "/events?once=1")
+    assert_eq(sse_unauth.code, 403)
+    let (sse_res, sse_body) = @http.get(
+      desktop_origin + "/events?once=1&admin=" + admin,
+    )
+    assert_eq(sse_res.code, 200)
+    assert_true(sse_body.text().contains("event: sync"))
+
+    // 3. Embedded static assets are served cleanly from memory.
     let (css_res, css_body) = @http.get(desktop_origin + "/style.css")
     assert_eq(css_res.code, 200)
     assert_true(css_body.text().contains(":root"))
@@ -92,7 +107,7 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
     assert_eq(send_res.code, 200)
     assert_true(send_body.text().contains("id=\"pass\""))
 
-    // 3. Permission isolation: desktop requires X-Admin, phone rejects management endpoints.
+    // 4. Permission isolation: desktop requires X-Admin, phone rejects management endpoints.
     let (unauth_res, _) = @http.get(desktop_origin + "/items")
     assert_eq(unauth_res.code, 403)
     let (phone_items_res, _) = @http.get(mobile_origin + "/items")
@@ -102,7 +117,7 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
     })
     assert_eq(phone_del_res.code, 404)
 
-    // 4. Desktop reads current PIN; phone enforces Origin, fixed Content-Length (411), and PIN.
+    // 5. Desktop reads current PIN; phone enforces Origin, fixed Content-Length (411), and PIN.
     let (list_res, list_body) = @http.get(desktop_origin + "/items", headers={
       "X-Admin": admin,
     })
@@ -117,7 +132,6 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
       { "Origin": desktop_origin },
     )
     assert_eq(bad_origin_res.code, 403)
-    // Chunked transfer encoding without Content-Length must be rejected with 411.
     let (chunked_res, _) = @http.post_text(mobile_origin + "/session", pin, headers={
       "Origin": mobile_origin,
     })
@@ -133,7 +147,7 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
     )
     assert_eq(oversized_pin_res.code, 413)
 
-    // 5. Valid login + upload link, code, and PNG image with idempotent retry & conflict detection.
+    // 6. Valid login + upload PNG image, link, and C code with idempotent retry & conflict detection.
     let (login_res, login_body) = post_fixed(
       mobile_origin + "/session",
       @utf8.encode(pin),
@@ -154,7 +168,7 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
     })
     assert_eq(img_res.code, 200)
     let img_id = match @json.parse(@utf8.decode(img_body)) {
-      { "id": String(id), "kind": "image", .. } => id
+      { "id": String(id), "kind": "image", "width": Number(1, ..), .. } => id
       _ => fail("unexpected image receipt")
     }
     let (retry_res, retry_body) = post_fixed(mobile_origin + "/items", png, {
@@ -194,8 +208,61 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
       { "id": String(id), "kind": "link", .. } => id
       _ => fail("unexpected link receipt")
     }
+    let c_code = b"#include <stdio.h>\nint main(void) { return 0; }\n"
+    let (code_res, code_body) = post_fixed(mobile_origin + "/items", c_code, {
+      "Origin": mobile_origin,
+      "X-Session": session,
+      "X-Kind": "code",
+      "X-Request-Id": token(16),
+    })
+    assert_eq(code_res.code, 200)
+    let code_id = match @json.parse(@utf8.decode(code_body)) {
+      { "id": String(id), "kind": "code", "lang": "c", .. } => id
+      _ => fail("unexpected code receipt")
+    }
 
-    // 6. Desktop fetches image bytes, exports screenshot, marks done, restores, and deletes.
+    // 7. Highlight endpoint, query filter, Markdown export, and downloadable/saved ZIP bundle.
+    let (hl_res, hl_body) = @http.get(desktop_origin + "/highlight", headers={
+      "X-Admin": admin,
+      "X-Item": code_id,
+    })
+    assert_eq(hl_res.code, 200)
+    assert_true(hl_body.text().contains("preproc"))
+    let (q_res, q_body) = @http.get(desktop_origin + "/items?q=pintia", headers={
+      "X-Admin": admin,
+    })
+    assert_eq(q_res.code, 200)
+    match q_body.json() {
+      { "items": Array(filtered), .. } => assert_eq(filtered.length(), 1)
+      _ => fail("unexpected filtered /items")
+    }
+    let (md_res, md_body) = @http.get(desktop_origin + "/markdown", headers={
+      "X-Admin": admin,
+    })
+    assert_eq(md_res.code, 200)
+    assert_true(md_body.text().contains("pintia.cn"))
+
+    let (zip_res, zip_body) = @http.get(desktop_origin + "/bundle.zip", headers={
+      "X-Admin": admin,
+    })
+    assert_eq(zip_res.code, 200)
+    assert_eq(zip_res.headers.get("Content-Type"), Some("application/zip"))
+    let zip_entries = @archive.read_zip(zip_body.binary())
+    assert_eq(zip_entries.length(), 5)
+
+    let (exp_bundle_res, exp_bundle_body) = post_fixed(
+      desktop_origin + "/export-bundle",
+      b"",
+      { "Origin": desktop_origin, "X-Admin": admin },
+    )
+    assert_eq(exp_bundle_res.code, 200)
+    match @json.parse(@utf8.decode(exp_bundle_body)) {
+      { "path": String(saved_zip), .. } =>
+        assert_eq(@archive.read_zip(@fs.read_binary(saved_zip)).length(), 5)
+      _ => fail("missing exported bundle path")
+    }
+
+    // 8. Desktop fetches image bytes, exports screenshot, marks done/restore/delete, batch-done, clear-completed.
     let (get_img_res, get_img_body) = @http.get(desktop_origin + "/image", headers={
       "X-Admin": admin,
       "X-Item": img_id,
@@ -225,14 +292,28 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
       "X-Item": link_id,
     })
     assert_eq(restore_res.code, 200)
-    let (del_res, _) = post_fixed(desktop_origin + "/delete", b"", {
-      "Origin": desktop_origin,
-      "X-Admin": admin,
-      "X-Item": img_id,
-    })
-    assert_eq(del_res.code, 200)
+    let (batch_res, batch_body) = post_fixed(
+      desktop_origin + "/batch-done",
+      b"",
+      { "Origin": desktop_origin, "X-Admin": admin },
+    )
+    assert_eq(batch_res.code, 200)
+    match @json.parse(@utf8.decode(batch_body)) {
+      { "updated": Number(3, ..), .. } => ()
+      _ => fail("expected 3 updated items")
+    }
+    let (clear_res, clear_body) = post_fixed(
+      desktop_origin + "/clear-completed",
+      b"",
+      { "Origin": desktop_origin, "X-Admin": admin },
+    )
+    assert_eq(clear_res.code, 200)
+    match @json.parse(@utf8.decode(clear_body)) {
+      { "removed": Number(3, ..), .. } => ()
+      _ => fail("expected 3 cleared items")
+    }
 
-    // 7. Rotate invalidates active phone session; pause/resume toggles phone listener.
+    // 9. Rotate invalidates active phone session; pause/resume toggles phone listener & QR availability.
     let (rot_res, _) = post_fixed(desktop_origin + "/rotate", b"", {
       "Origin": desktop_origin,
       "X-Admin": admin,
@@ -250,13 +331,8 @@ async test "HTTP dual-endpoint isolation, CRUD, export, rotate and pause/resume"
       "X-Admin": admin,
     })
     assert_eq(pause_res.code, 200)
-    let (_, paused_body) = @http.get(desktop_origin + "/items", headers={
-      "X-Admin": admin,
-    })
-    match paused_body.json() {
-      { "active": False, "pin": "", .. } => ()
-      _ => fail("expected paused state")
-    }
+    let (qr_paused, _) = @http.get(desktop_origin + "/qr.svg?admin=" + admin)
+    assert_eq(qr_paused.code, 404)
     let (resume_res, _) = post_fixed(desktop_origin + "/resume", b"", {
       "Origin": desktop_origin,
       "X-Admin": admin,

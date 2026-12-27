@@ -1,11 +1,13 @@
 ///|
 fn minimal_jpeg() -> Bytes {
-  b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\xff\xd9"
+  // Valid minimal baseline JPEG: SOI + SOF0(16x12, 8-bit, YCbCr) + SOS + scan byte + EOI.
+  b"\xff\xd8\xff\xc0\x00\x11\x08\x00\x0c\x00\x10\x03\x01\x11\x00\x02\x11\x01\x03\x11\x01\xff\xda\x00\x0c\x03\x01\x00\x02\x11\x03\x11\x00\x3f\x00\x00\xff\xd9"
 }
 
 ///|
 fn minimal_png() -> Bytes {
-  b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x00IEND\xaeB\x60\x82"
+  // Real 1x1 RGB PNG with valid CRC-32 checksums on IHDR, IDAT, and IEND.
+  b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90\x77\x53\xde\x00\x00\x00\x0cIDAT\x08\xd7\x63\xf8\xcf\xc0\x00\x00\x03\x01\x01\x00\x18\xdd\x8d\xb0\x00\x00\x00\x00IEND\xae\x42\x60\x82"
 }
 
 ///|
@@ -88,10 +90,20 @@ test "login throttle, idle timeout, new session invalidates old one" {
 }
 
 ///|
-test "exact UTF-8 size limit, empty input, bad signature and bad id" {
-  let code = "  // 中文\n\tint n=1;\n\n  return n;\n"
+test "exact UTF-8 size limit, empty input, enriched metadata and bad inputs" {
+  let code = "#include <stdio.h>\nint main(void) {\n  // 中文\n\tprintf(\"hi\");\n  return 0;\n}\n"
   let item = make_item(token(16), "code", @utf8.encode(code))
   assert_eq(item.text, code)
+  assert_eq(item.lang, "c")
+  assert_eq(item.lines, 7)
+  assert_eq(item.sha256.length(), 64)
+
+  let img = make_item(token(16), "image", demo_image())
+  assert_eq(img.ext, "png")
+  assert_eq(img.width, 580)
+  assert_eq(img.height, 230)
+  assert_eq(img.sha256.length(), 64)
+
   let key = token(16)
   assert_eq(make_item(key, "text", Bytes::make(MaxText, b'a')).size, MaxText)
   assert_true(
@@ -119,14 +131,17 @@ test "exact UTF-8 size limit, empty input, bad signature and bad id" {
 }
 
 ///|
-test "image signature validation for PNG, JPEG and boundary rejections" {
+test "image structural validation for PNG, JPEG and boundary rejections" {
   assert_eq(image_ext(minimal_png()), "png")
   assert_eq(image_ext(demo_image()), "png")
   assert_eq(image_ext(minimal_jpeg()), "jpg")
-  let bad_png_tail = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00IEND\x00\x00\x00\x00"
+  let info = inspect_image(minimal_jpeg())
+  assert_eq(info.width, 16)
+  assert_eq(info.height, 12)
+  let bad_png_crc = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x02\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00IEND\xaeB\x60\x82"
   let bad_jpg_tail = b"\xff\xd8\xff\xe0\x00\x10JFIF\x00\x01\x01\x00\x00\x01\xff\x00"
   let short_jpg = b"\xff\xd8\xff\xff\xd9"
-  for sample in [b"", bad_png_tail, bad_jpg_tail, short_jpg] {
+  for sample in [b"", bad_png_crc, bad_jpg_tail, short_jpg] {
     try {
       ignore(image_ext(sample))
       fail("invalid image accepted")
@@ -145,9 +160,13 @@ test "image signature validation for PNG, JPEG and boundary rejections" {
 }
 
 ///|
-test "evict first completed by receipt, never a pending item" {
+test "evict first completed by receipt, batch_done, clear_completed, and filter_items" {
   let items = [ for _ in 0..<Capacity => make_item(token(16), "text", b"data") ]
-  let extra = make_item(token(16), "code", b"code")
+  let extra = make_item(
+    token(16),
+    "code",
+    b"#include <stdio.h>\nint main(){return 0;}",
+  )
   assert_true((Some(insert_item(items, extra)) catch { _ => None }) is None)
   let (later, _) = change(items, items[10].id, "done")
   let (both, _) = change(later, items[1].id, "done")
@@ -157,6 +176,17 @@ test "evict first completed by receipt, never a pending item" {
   assert_eq(next[0].id, items[0].id)
   let (restored, _) = change(next, items[10].id, "restore")
   assert_true(restored.iter().all(i => !i.done))
+
+  // Search filtering by query, kind, and done status.
+  assert_eq(filter_items(restored, query="stdio").length(), 1)
+  assert_eq(filter_items(restored, kind="code").length(), 1)
+  let (all_done, changed) = mark_all_done(restored)
+  assert_eq(changed, 20)
+  assert_eq(filter_items(all_done, done=true).length(), 20)
+  let (kept, cleared) = clear_completed(all_done)
+  assert_eq(kept.length(), 0)
+  assert_eq(cleared.length(), 20)
+
   try {
     ignore(change(restored, items[0].id, "unknown"))
     fail("invalid action accepted")
@@ -189,6 +219,8 @@ test "embedded web assets and demo image are complete" {
     fail("missing index")
   }
   assert_true(html.contains("__ADMIN__"))
+  assert_true(html.contains("id=\"qr\""))
+  assert_true(html.contains("id=\"exportZip\""))
   guard web_asset_text("send.html") is Some(send_html) else {
     fail("missing send")
   }
@@ -207,13 +239,15 @@ test "config defaults and overrides" {
   let lan_cfg = Config::from_env(
     demo_override=false,
     bind_override="192.168.1.9",
+    show_qr=true,
   )
   assert_false(lan_cfg.demo)
   assert_eq(lan_cfg.bind_host, "192.168.1.9")
+  assert_true(lan_cfg.show_qr)
 }
 
 ///|
-async test "durable retry, restart and failed writes keep previous snapshot" {
+async test "durable retry, restart, legacy v1 upgrade and failed writes keep previous snapshot" {
   let root = @fs.tmpdir(prefix="jzy-test")
   defer @fs.remove(root, recursive=true)
   @fs.mkdir(root + "/images")
@@ -235,13 +269,27 @@ async test "durable retry, restart and failed writes keep previous snapshot" {
   assert_eq(reopened.items.length(), 1)
   db.load()
   assert_eq(db.items.length(), 1)
+  // Legacy v1 index.json (without width/height/lang/lines/sha256) upgrades seamlessly.
+  let v1_root = root + "/v1"
+  @fs.mkdir(v1_root + "/images", recursive=true)
+  let v1_json =
+    #|{"version":1,"items":[{"id":"0123456789abcdef0123456789abcdef","key":"abcdef0123456789abcdef0123456789","received":1766700000000,"kind":"code","text":"#include <stdio.h>\nint main(void){return 0;}","host":"","ext":"","size":44,"done":false}]}
+  @fs.write_text(v1_root + "/index.json", v1_json)
+  let v1_db = Store::new(v1_root, v1_root + "/saved")
+  v1_db.load()
+  assert_eq(v1_db.items().length(), 1)
+  assert_eq(v1_db.items()[0].lang, "c")
+  assert_eq(v1_db.items()[0].lines, 2)
+  assert_eq(v1_db.items()[0].sha256.length(), 64)
+
+  // Corrupted index.json is rejected untouched.
   @fs.write_text(root + "/index.json", "bad")
   assert_true((Some(db.load()) catch { _ => None }) is None)
   assert_eq(@fs.read_text(root + "/index.json"), "bad")
 }
 
 ///|
-async test "image storage, duplicate export, cache cleanup and orphan rejection" {
+async test "image storage, duplicate export, ZIP bundle, verify_integrity and orphan rejection" {
   let root = @fs.tmpdir(prefix="jzy-img-test")
   defer @fs.remove(root, recursive=true)
   @fs.mkdir(root + "/images")
@@ -251,6 +299,8 @@ async test "image storage, duplicate export, cache cleanup and orphan rejection"
   let png = minimal_png()
   let saved = db.accept(key, "image", png)
   assert_eq(saved.ext, "png")
+  assert_eq(saved.width, 1)
+  assert_eq(saved.height, 1)
   assert_true(@fs.exists(db.image_path(saved)))
   // Idempotent retry with identical bytes returns original item.
   assert_eq(db.accept(key, "image", png).id, saved.id)
@@ -269,12 +319,31 @@ async test "image storage, duplicate export, cache cleanup and orphan rejection"
   assert_true(p2.contains(" (1).png"))
   assert_eq(@fs.read_binary(p1), png)
   assert_eq(@fs.read_binary(p2), png)
+
+  // Bundle export creates a verifiable ZIP archive containing README.md, image, and manifest.json.
+  let zip_path = db.export_bundle()
+  let entries = @archive.read_zip(@fs.read_binary(zip_path))
+  assert_eq(entries.length(), 3)
+  assert_eq(entries[0].name, "README.md")
+  assert_true(entries[1].name.has_prefix("images/01-"))
+  assert_eq(entries[1].data, png)
+  assert_eq(entries[2].name, "manifest.json")
+
+  // Integrity check succeeds cleanly and reports any stray image file.
+  let ok_report = db.verify_integrity()
+  assert_true(ok_report.iter().any(l => l.contains("Cache OK")))
+  @fs.write_binary(root + "/images/stray.png", png)
+  let warn_report = db.verify_integrity()
+  assert_true(warn_report.iter().any(l => l.contains("stray.png")))
+  @fs.remove(root + "/images/stray.png")
+
   // Deleting the inbox entry cleans cache while leaving exported files intact.
   let (next, removed) = change(db.items(), saved.id, "delete")
   db.commit(next, removed)
   assert_false(@fs.exists(db.image_path(saved)))
   assert_true(@fs.exists(p1))
   assert_true(@fs.exists(p2))
+
   // Fresh directory containing an orphaned image without index.json must be rejected.
   let orphan_root = root + "/orphan"
   @fs.mkdir(orphan_root + "/images", recursive=true)
@@ -284,7 +353,7 @@ async test "image storage, duplicate export, cache cleanup and orphan rejection"
 }
 
 ///|
-async test "seed_demo populates three expected PTA items" {
+async test "seed_demo populates three expected PTA items with enriched metadata" {
   let root = @fs.tmpdir(prefix="jzy-demo-test")
   defer @fs.remove(root, recursive=true)
   @fs.mkdir(root + "/images")
@@ -295,8 +364,11 @@ async test "seed_demo populates three expected PTA items" {
   assert_eq(items.length(), 3)
   assert_eq(items[0].kind, "image")
   assert_eq(items[0].ext, "png")
+  assert_eq(items[0].width, 580)
+  assert_eq(items[0].height, 230)
   assert_eq(items[1].kind, "link")
   assert_eq(items[1].host, "pintia.cn")
   assert_eq(items[2].kind, "code")
+  assert_eq(items[2].lang, "c")
   assert_true(items[2].text.contains("#include <stdio.h>"))
 }

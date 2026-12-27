@@ -1,6 +1,6 @@
 ///|
 /// Package version string matching `moon.mod`.
-pub const Version : String = "0.1.0"
+pub const Version : String = "0.2.0"
 
 ///|
 /// Runtime configuration for launching the desktop and phone HTTP servers.
@@ -11,10 +11,11 @@ pub struct Config {
   demo : Bool
   desktop_port : Int32
   phone_port : Int32
+  show_qr : Bool
 }
 
 ///|
-/// Construct a `Config` explicitly with optional port overrides.
+/// Construct a `Config` explicitly with optional port and terminal QR overrides.
 pub fn Config::new(
   bind_host~ : String = "127.0.0.1",
   data_dir~ : String,
@@ -22,8 +23,9 @@ pub fn Config::new(
   demo~ : Bool = false,
   desktop_port~ : Int32 = DefaultDesktopPort,
   phone_port~ : Int32 = DefaultPhonePort,
+  show_qr~ : Bool = false,
 ) -> Config {
-  { bind_host, data_dir, export_dir, demo, desktop_port, phone_port, }
+  { bind_host, data_dir, export_dir, demo, desktop_port, phone_port, show_qr, }
 }
 
 ///|
@@ -51,6 +53,11 @@ pub fn default_data_base() -> String {
 pub fn Config::from_env(
   demo_override? : Bool,
   bind_override? : String,
+  data_override? : String,
+  export_override? : String,
+  desktop_port_override? : Int32,
+  phone_port_override? : Int32,
+  show_qr~ : Bool = false,
 ) -> Config {
   let demo = match demo_override {
     Some(flag) => flag
@@ -65,23 +72,32 @@ pub fn Config::from_env(
     }
   }
   let base = default_data_base()
-  let data_dir = if demo {
-    base + "/demo/data"
-  } else {
-    @env.get_env_var("JZY_DATA").unwrap_or(base + "/data")
+  let data_dir = match data_override {
+    Some(dir) => dir
+    None =>
+      if demo {
+        base + "/demo/data"
+      } else {
+        @env.get_env_var("JZY_DATA").unwrap_or(base + "/data")
+      }
   }
-  let export_dir = if demo {
-    base + "/demo/saved"
-  } else {
-    @env.get_env_var("JZY_EXPORT").unwrap_or(base + "/saved")
+  let export_dir = match export_override {
+    Some(dir) => dir
+    None =>
+      if demo {
+        base + "/demo/saved"
+      } else {
+        @env.get_env_var("JZY_EXPORT").unwrap_or(base + "/saved")
+      }
   }
   {
     bind_host,
     data_dir,
     export_dir,
     demo,
-    desktop_port: DefaultDesktopPort,
-    phone_port: DefaultPhonePort,
+    desktop_port: desktop_port_override.unwrap_or(DefaultDesktopPort),
+    phone_port: phone_port_override.unwrap_or(DefaultPhonePort),
+    show_qr,
   }
 }
 
@@ -127,12 +143,22 @@ pub async fn run_with_config(config : Config) -> Unit {
       group,
       access: Pairing::new(),
       listener: None,
+      seq: 1L,
     }
     if fresh {
       seed_demo(db)
     }
     app.open_phone()
     println("Inbox: http://\{desktop}   Send: http://\{app.mobile}")
+    println("PIN:   \{app.access.pin()}")
+    if config.show_qr {
+      try {
+        let qr = @qrcode.encode("http://" + app.mobile)
+        println(qr.to_terminal(border=1))
+      } catch {
+        _ => ()
+      }
+    }
     println("HTTP / trusted networks only. Press Ctrl+C to stop.")
     app.serve(server, true)
   }

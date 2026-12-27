@@ -2,6 +2,7 @@
 package "cin330/jiezheyong"
 
 import {
+  "cin330/jiezheyong/imgcheck",
   "moonbitlang/core/json",
 }
 
@@ -12,11 +13,13 @@ pub const DefaultDesktopPort : Int32 = 17860
 
 pub const DefaultPhonePort : Int32 = 17861
 
+pub const IndexVersion : Int32 = 2
+
 pub const MaxImage : Int32 = 10485760
 
 pub const MaxText : Int32 = 65536
 
-pub const Version : String = "0.1.0"
+pub const Version : String = "0.2.0"
 
 pub fn allow_bind(String) -> Bool
 
@@ -24,15 +27,23 @@ pub fn change(Array[Item], String, String) -> (Array[Item], Item?) raise Problem
 
 pub fn classify(String, Bool) -> (String, String)
 
+pub fn clear_completed(Array[Item]) -> (Array[Item], Array[Item])
+
 pub fn default_data_base() -> String
 
 pub fn demo_image() -> Bytes
+
+pub fn filter_items(Array[Item], query? : String, kind? : String, done? : Bool) -> Array[Item]
 
 pub fn image_ext(Bytes) -> String raise Problem
 
 pub fn insert_item(Array[Item], Item) -> (Array[Item], Item?) raise Problem
 
+pub fn inspect_image(Bytes) -> @imgcheck.ImageInfo raise Problem
+
 pub fn make_item(String, String, Bytes) -> Item raise
+
+pub fn mark_all_done(Array[Item]) -> (Array[Item], Int32)
 
 pub fn passcode() -> String raise
 
@@ -65,9 +76,10 @@ pub struct Config {
   demo : Bool
   desktop_port : Int32
   phone_port : Int32
+  show_qr : Bool
 }
-pub fn Config::from_env(demo_override? : Bool, bind_override? : String) -> Self
-pub fn Config::new(bind_host? : String, data_dir~ : String, export_dir~ : String, demo? : Bool, desktop_port? : Int32, phone_port? : Int32) -> Self
+pub fn Config::from_env(demo_override? : Bool, bind_override? : String, data_override? : String, export_override? : String, desktop_port_override? : Int32, phone_port_override? : Int32, show_qr? : Bool) -> Self
+pub fn Config::new(bind_host? : String, data_dir~ : String, export_dir~ : String, demo? : Bool, desktop_port? : Int32, phone_port? : Int32, show_qr? : Bool) -> Self
 
 #derive(@json.FromJson, @json.ToJson)
 pub struct Index {
@@ -86,6 +98,11 @@ pub struct Item {
   ext : String
   size : Int32
   done : Bool
+  width : Int32
+  height : Int32
+  lang : String
+  lines : Int32
+  sha256 : String
 }
 
 type Pairing
@@ -96,7 +113,11 @@ pub fn Pairing::pin(Self) -> String
 
 type Store
 pub async fn Store::accept(Self, String, String, Bytes) -> Item
+pub async fn Store::build_bundle(Self, include_done? : Bool) -> Bytes
+pub fn Store::build_markdown(Self, include_done? : Bool) -> String
 pub async fn Store::commit(Self, Array[Item], Item?) -> Unit
+pub async fn Store::commit_many(Self, Array[Item], Array[Item]) -> Unit
+pub async fn Store::export_bundle(Self, include_done? : Bool) -> String
 pub fn Store::export_dir(Self) -> String
 pub async fn Store::export_image(Self, Item) -> String
 pub fn Store::image_path(Self, Item) -> String
@@ -105,6 +126,7 @@ pub async fn Store::load(Self) -> Unit
 pub fn Store::lookup(Self, String) -> Item raise Problem
 pub fn Store::new(String, String) -> Self
 pub fn Store::root(Self) -> String
+pub async fn Store::verify_integrity(Self) -> Array[String]
 
 // Type aliases
 

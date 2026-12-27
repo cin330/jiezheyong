@@ -1,5 +1,8 @@
 import {
   "cin330/jiezheyong",
+  "cin330/jiezheyong/archive",
+  "cin330/jiezheyong/highlight",
+  "cin330/jiezheyong/qrcode",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/encoding/utf8",
 }

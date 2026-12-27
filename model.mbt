@@ -11,6 +11,10 @@ pub const MaxText : Int32 = 65536
 pub const MaxImage : Int32 = 10485760
 
 ///|
+/// Current persisted `index.json` schema version.
+pub const IndexVersion : Int32 = 2
+
+///|
 /// Application error carrying an HTTP status code and user-facing message.
 pub suberror Problem {
   Reject(Int32, String)
@@ -33,7 +37,8 @@ pub fn Problem::message(self : Problem) -> String {
 }
 
 ///|
-/// A single inbox entry received from a phone browser.
+/// A single inbox entry received from a phone browser, enriched with
+/// image dimensions, detected code language, line count, and SHA-256 fingerprint.
 #derive(ToJson, FromJson, Eq)
 pub struct Item {
   id : String
@@ -45,6 +50,11 @@ pub struct Item {
   ext : String
   size : Int32
   done : Bool
+  width : Int32
+  height : Int32
+  lang : String
+  lines : Int32
+  sha256 : String
 }
 
 ///|
@@ -106,33 +116,41 @@ pub fn classify(text : String, code : Bool) -> (String, String) {
 }
 
 ///|
-/// Validate image size and file signature, returning `"png"` or `"jpg"`.
-pub fn image_ext(data : Bytes) -> String raise Problem {
-  guard data.length() <= MaxImage else {
-    raise Reject(413, "截图超过 10 MiB")
-  }
-  if data.length() >= 45 &&
-    data.has_prefix(b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR") &&
-    data.has_suffix(b"IEND\xaeB\x60\x82") {
-    "png"
-  } else if data.length() >= 16 &&
-    data.has_prefix(b"\xff\xd8\xff") &&
-    data.has_suffix(b"\xff\xd9") {
-    "jpg"
-  } else {
-    raise Reject(415, "请选择完整的 PNG 或 JPEG 图片")
+/// Inspect PNG or JPEG image bytes with full chunk/CRC/EXIF/pixel-bomb validation.
+pub fn inspect_image(data : Bytes) -> @imgcheck.ImageInfo raise Problem {
+  @imgcheck.inspect(data, limits=@imgcheck.CheckLimits::new(max_bytes=MaxImage)) catch {
+    err => raise Reject(err.http_status(), err.summary())
   }
 }
 
 ///|
-/// Validate raw upload bytes and build a new `Item` with server-generated ID and timestamp.
+/// Validate image size and full container structure, returning `"png"` or `"jpg"`.
+pub fn image_ext(data : Bytes) -> String raise Problem {
+  inspect_image(data).format.ext()
+}
+
+///|
+fn count_lines(text : String) -> Int32 {
+  let mut n = 1
+  for c in text {
+    if c == '\n' {
+      n += 1
+    }
+  }
+  n
+}
+
+///|
+/// Validate raw upload bytes and build a new `Item` with server-generated ID,
+/// timestamp, image dimensions or code language detection, and SHA-256 digest.
 pub fn make_item(key : String, mode : String, data : Bytes) -> Item raise {
   guard valid_id(key) else { raise Reject(400, "请求编号无效") }
   let size = data.length()
   let id = token(16)
   let received = @env.now().reinterpret_as_int64()
+  let digest = @archive.sha256_hex(data[:])
   if mode == "image" {
-    let ext = image_ext(data)
+    let info = inspect_image(data)
     return {
       id,
       key,
@@ -141,8 +159,13 @@ pub fn make_item(key : String, mode : String, data : Bytes) -> Item raise {
       kind: "image",
       text: "",
       host: "",
-      ext,
+      ext: info.format.ext(),
       done: false,
+      width: info.display_width,
+      height: info.display_height,
+      lang: "",
+      lines: 0,
+      sha256: digest,
     }
   }
   guard mode == "text" || mode == "code" else {
@@ -154,7 +177,28 @@ pub fn make_item(key : String, mode : String, data : Bytes) -> Item raise {
   }
   guard !text.trim().is_empty() else { raise Reject(400, "请先输入内容") }
   let (kind, host) = classify(text, mode == "code")
-  { id, key, received, size, kind, text, host, ext: "", done: false, }
+  let lang = if kind == "code" {
+    @highlight.detect_language(text).id()
+  } else {
+    ""
+  }
+  let lines = count_lines(text)
+  {
+    id,
+    key,
+    received,
+    size,
+    kind,
+    text,
+    host,
+    ext: "",
+    done: false,
+    width: 0,
+    height: 0,
+    lang,
+    lines,
+    sha256: digest,
+  }
 }
 
 ///|
@@ -200,4 +244,67 @@ pub fn change(
     }
     _ => raise Reject(400, "操作无效")
   }
+}
+
+///|
+/// Mark all currently pending items as completed, returning `(updated_items, count)`.
+pub fn mark_all_done(items : Array[Item]) -> (Array[Item], Int32) {
+  let next : Array[Item] = []
+  let mut changed = 0
+  for item in items {
+    if !item.done {
+      next.push({ ..item, done: true, })
+      changed += 1
+    } else {
+      next.push(item)
+    }
+  }
+  (next, changed)
+}
+
+///|
+/// Remove all completed items, returning `(remaining_items, removed_items)`.
+pub fn clear_completed(items : Array[Item]) -> (Array[Item], Array[Item]) {
+  let keep : Array[Item] = []
+  let removed : Array[Item] = []
+  for item in items {
+    if item.done {
+      removed.push(item)
+    } else {
+      keep.push(item)
+    }
+  }
+  (keep, removed)
+}
+
+///|
+/// Filter items by optional case-insensitive search query, kind, and completion status.
+pub fn filter_items(
+  items : Array[Item],
+  query~ : String = "",
+  kind~ : String = "",
+  done? : Bool,
+) -> Array[Item] {
+  let q = query.trim().to_lower()
+  let out : Array[Item] = []
+  for item in items {
+    if done is Some(want_done) && item.done != want_done {
+      continue
+    }
+    if !kind.is_empty() && item.kind != kind {
+      continue
+    }
+    if !q.is_empty() {
+      let matched = item.text.to_lower().contains(q) ||
+        item.host.to_lower().contains(q) ||
+        item.lang.to_lower().contains(q) ||
+        item.ext.to_lower().contains(q) ||
+        item.kind.to_lower().contains(q)
+      if !matched {
+        continue
+      }
+    }
+    out.push(item)
+  }
+  out
 }

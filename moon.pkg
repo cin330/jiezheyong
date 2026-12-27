@@ -1,4 +1,8 @@
 import {
+  "cin330/jiezheyong/archive",
+  "cin330/jiezheyong/highlight",
+  "cin330/jiezheyong/imgcheck",
+  "cin330/jiezheyong/qrcode",
   "moonbitlang/core/async",
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/fs",

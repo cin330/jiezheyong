@@ -23,6 +23,7 @@ pub fn web_asset_text(name : String) -> String? {
           #|<header><div class="wrap bar">
           #|  <img class="logo" src="/logo.svg" alt=""><strong>接着用</strong><span class="subtitle">电脑收件箱</span>
           #|  <div class="spacer"></div>
+          #|  <button id="exportZip" class="outline" disabled data-icon="archive" title="将记录打包为 ZIP 归档">导出 ZIP</button>
           #|  <button id="power" role="switch" aria-checked="false" disabled><span>连接中</span><i></i></button>
           #|  <button class="square" id="settings" disabled data-icon="settings" title="接收设置" aria-label="接收设置"></button>
           #|</div></header>
@@ -30,12 +31,16 @@ pub fn web_asset_text(name : String) -> String? {
           #|  <section class="banner">
           #|    <div class="welcome">
           #|      <h1 id="headline">从手机发送到电脑</h1>
-          #|      <p id="hint">在同一 Wi-Fi 下，用手机浏览器打开地址，输入临时口令。</p>
+          #|      <p id="hint">在同一 Wi-Fi 下，用手机扫码或打开地址，输入临时口令。</p>
           #|      <div id="connect" class="line">
           #|        <div><small>发送地址</small><div class="line"><a id="address" target="_blank" rel="noopener noreferrer"></a><button id="copyAddr" data-icon="copy" title="复制地址" aria-label="复制地址"></button></div></div>
           #|        <div><small>临时口令</small><div class="line"><b id="pin"></b><button id="rotate" data-icon="refresh" title="更换口令并断开手机" aria-label="更换口令并断开手机"></button></div></div>
           #|      </div>
           #|    </div>
+          #|    <button id="qrWrap" class="qr-card" hidden title="点击放大二维码" aria-label="扫码打开发送页">
+          #|      <img id="qr" alt="发送地址二维码">
+          #|      <small>手机扫码打开</small>
+          #|    </button>
           #|    <img class="tray" src="/tray.svg" alt="">
           #|  </section>
           #|  <div id="alert" role="alert" hidden></div>
@@ -43,13 +48,14 @@ pub fn web_asset_text(name : String) -> String? {
           #|    <button id="pending" data-icon="inbox" aria-pressed="true">待处理<span>0</span></button>
           #|    <button id="completed" data-icon="done" aria-pressed="false">已完成<span>0</span></button>
           #|    <div class="spacer"></div>
+          #|    <input type="search" id="search" class="search" placeholder="搜索内容、域名或语言…" aria-label="搜索记录">
           #|    <div class="usage"><span id="count"></span><progress aria-label="收件箱容量" max="20" value="0"></progress></div>
           #|    <label class="filter"><select id="filter" aria-label="筛选类型">
           #|      <option value="">全部类型</option><option value="code">代码</option><option value="link">链接</option><option value="image">截图</option><option value="text">文本</option>
           #|    </select><span data-icon="down"></span></label>
           #|  </nav>
           #|  <div id="list"></div>
-          #|  <footer data-icon="shield">仅保存在这台电脑 · 最多保留 20 条</footer>
+          #|  <footer data-icon="shield">仅保存在这台电脑 · 最多保留 20 条 · 实时同步</footer>
           #|</main>
           #|<dialog id="modal">
           #|  <div class="line"><h2></h2><div class="spacer"></div><button id="close" class="square" data-icon="close" aria-label="关闭"></button></div>
@@ -116,10 +122,23 @@ pub fn web_asset_text(name : String) -> String? {
           #|const admin = document.querySelector('meta[name=admin]').content
           #|const names = { code: '代码', link: '链接', image: '截图', text: '文本' }
           #|const images = new Map()
+          #|const allowedClasses = new Set([
+          #|  'keyword',
+          #|  'type',
+          #|  'literal',
+          #|  'number-lit',
+          #|  'comment',
+          #|  'preproc',
+          #|  'operator',
+          #|  'func',
+          #|  'punct',
+          #|  'decorator',
+          #|])
           #|let state,
           #|  done = false,
           #|  toastTimer,
-          #|  revision = 0
+          #|  revision = 0,
+          #|  lastQrAddress = ''
           #|const node = (tag, cls = '', text = '') => {
           #|  const el = document.createElement(tag)
           #|  el.className = cls
@@ -171,10 +190,18 @@ pub fn web_asset_text(name : String) -> String? {
           #|async function act(path, item) {
           #|  try {
           #|    const result = await api(path, item?.id, 'POST')
-          #|    if (path === 'export') {
-          #|      dialog('截图已保存', node('p', 'path', result.path), [
-          #|        button('复制路径', 'copy', () => copy(result.path), 'primary'),
-          #|      ])
+          #|    if (path === 'export' || path === 'export-bundle') {
+          #|      const title = path === 'export' ? '截图已保存' : 'ZIP 归档已导出'
+          #|      const actions = [button('复制路径', 'copy', () => copy(result.path), 'primary')]
+          #|      if (path === 'export-bundle') {
+          #|        actions.unshift(
+          #|          button('复制 Markdown', 'copy', async () => {
+          #|            const md = await api('markdown')
+          #|            await copy(md.markdown)
+          #|          }, 'outline'),
+          #|        )
+          #|      }
+          #|      dialog(title, node('p', 'path', result.path), actions)
           #|      return
           #|    }
           #|    await refresh()
@@ -222,26 +249,35 @@ pub fn web_asset_text(name : String) -> String? {
           #|    )
           #|  return images.get(id)
           #|}
-          #|function codePreview(text) {
+          #|function appendSafeTokens(row, htmlLine) {
+          #|  const doc = new DOMParser().parseFromString('<div>' + htmlLine + '</div>', 'text/html')
+          #|  for (const child of doc.body.firstChild.childNodes) {
+          #|    if (child.nodeType === Node.TEXT_NODE) {
+          #|      row.append(document.createTextNode(child.textContent))
+          #|    } else if (child.nodeType === Node.ELEMENT_NODE && child.tagName === 'SPAN') {
+          #|      const cls = allowedClasses.has(child.className) ? child.className : ''
+          #|      row.append(node('span', cls, child.textContent))
+          #|    }
+          #|  }
+          #|}
+          #|function codePreview(item) {
           #|  const pre = node('pre', 'snippet')
-          #|  text
+          #|  if (Array.isArray(item.previewHtml) && item.previewHtml.length > 0) {
+          #|    item.previewHtml.slice(0, 3).forEach((lineHtml, n) => {
+          #|      const row = node('div')
+          #|      row.append(node('span', 'number', String(n + 1)))
+          #|      appendSafeTokens(row, lineHtml)
+          #|      pre.append(row)
+          #|    })
+          #|    return pre
+          #|  }
+          #|  item.text
           #|    .split(/\r?\n/)
           #|    .slice(0, 3)
           #|    .forEach((line, n) => {
           #|      const row = node('div')
           #|      row.append(node('span', 'number', String(n + 1)))
-          #|      for (const part of line.split(
-          #|        /(\/\/.*|#\w+|\b(?:int|float|double|return|const|for|let|void|fn|if|else|def|char|struct|main)\b|"[^"]*"|<[^<>]+>)/g,
-          #|      )) {
-          #|        const cls = part.startsWith('//')
-          #|          ? 'comment'
-          #|          : /^["<]/.test(part)
-          #|            ? 'literal'
-          #|            : /^(#\w+|int|float|double|return|const|for|let|void|fn|if|else|def|char|struct|main)$/.test(part)
-          #|              ? 'keyword'
-          #|              : ''
-          #|        row.append(node('span', cls, part))
-          #|      }
+          #|      row.append(node('span', '', line))
           #|      pre.append(row)
           #|    })
           #|  return pre
@@ -256,12 +292,14 @@ pub fn web_asset_text(name : String) -> String? {
           #|  const actions = node('div', 'actions')
           #|  content.append(head)
           #|  if (i.kind === 'image') {
+          #|    const dims = i.width > 0 && i.height > 0 ? i.width + ' × ' + i.height + ' · ' : ''
           #|    head.append(
           #|      node(
           #|        'small',
           #|        '',
           #|        i.ext.toUpperCase() +
           #|          ' · ' +
+          #|          dims +
           #|          (i.size > 1048576 ? (i.size / 1048576).toFixed(1) + ' MiB' : Math.ceil(i.size / 1024) + ' KiB'),
           #|      ),
           #|    )
@@ -297,6 +335,12 @@ pub fn web_asset_text(name : String) -> String? {
           #|    actions.append(copyBtn)
           #|  } else {
           #|    const isCode = i.kind === 'code'
+          #|    if (isCode && (i.langLabel || i.lines > 0)) {
+          #|      const parts = []
+          #|      if (i.langLabel) parts.push(i.langLabel)
+          #|      if (i.lines > 0) parts.push(i.lines + ' 行')
+          #|      head.append(node('small', '', parts.join(' · ')))
+          #|    }
           #|    const show = button(
           #|      '',
           #|      null,
@@ -307,7 +351,7 @@ pub fn web_asset_text(name : String) -> String? {
           #|      'expand',
           #|    )
           #|    show.title = '查看全文'
-          #|    show.append(isCode ? codePreview(i.text) : node('div', 'lineText', i.text.split(/\r?\n/)[0] || '查看全文'))
+          #|    show.append(isCode ? codePreview(i) : node('div', 'lineText', i.text.split(/\r?\n/)[0] || '查看全文'))
           #|    content.append(show)
           #|    if (i.text.split('\n').length > (isCode ? 3 : 1) || i.text.length > 65) {
           #|      head.append(button('查看全文', null, () => show.click(), 'inline'))
@@ -347,15 +391,21 @@ pub fn web_asset_text(name : String) -> String? {
           #|  const local = address.startsWith('http://127.0.0.1:')
           #|  $('power').disabled = false
           #|  $('settings').disabled = false
+          #|  $('exportZip').disabled = items.length === 0
           #|  $('power').setAttribute('aria-checked', active)
           #|  $('power').querySelector('span').textContent = active ? '正在接收' : '已暂停'
           #|  $('connect').hidden = !active
+          #|  $('qrWrap').hidden = !active
+          #|  if (active && lastQrAddress !== address) {
+          #|    lastQrAddress = address
+          #|    $('qr').src = '/qr.svg?admin=' + encodeURIComponent(admin) + '&v=' + encodeURIComponent(address)
+          #|  }
           #|  $('headline').textContent = active ? '从手机发送到电脑' : '已暂停接收'
           #|  $('hint').textContent = !active
           #|    ? '打开右上角开关即可重新接收，手机需使用新口令连接。'
           #|    : local
           #|      ? '本机试用 · 点击下方地址，打开发送页并输入临时口令。'
-          #|      : '在同一 Wi-Fi 下，用手机浏览器打开地址，输入临时口令。'
+          #|      : '在同一 Wi-Fi 下，用手机扫码或打开地址，输入临时口令。'
           #|  $('address').href = address
           #|  $('address').textContent = address
           #|  $('pin').textContent = pin
@@ -372,7 +422,21 @@ pub fn web_asset_text(name : String) -> String? {
           #|      ? '全部 20 条都待处理，完成或删除一条后才能继续接收。'
           #|      : '已满 20 条。下次接收将移除最早收到的已完成项。'
           #|  const filter = $('filter').value
-          #|  const shown = items.filter((i) => i.done === done && (!filter || i.kind === filter)).reverse()
+          #|  const q = ($('search')?.value || '').trim().toLowerCase()
+          #|  const shown = items
+          #|    .filter((i) => {
+          #|      if (i.done !== done) return false
+          #|      if (filter && i.kind !== filter) return false
+          #|      if (!q) return true
+          #|      return (
+          #|        (i.text || '').toLowerCase().includes(q) ||
+          #|        (i.host || '').toLowerCase().includes(q) ||
+          #|        (i.lang || '').toLowerCase().includes(q) ||
+          #|        (i.langLabel || '').toLowerCase().includes(q) ||
+          #|        (i.ext || '').toLowerCase().includes(q)
+          #|      )
+          #|    })
+          #|    .reverse()
           #|  for (const [id, url] of images) {
           #|    if (!items.some((i) => i.id === id)) {
           #|      url.then((u) => URL.revokeObjectURL(u)).catch(() => {})
@@ -384,15 +448,16 @@ pub fn web_asset_text(name : String) -> String? {
           #|    const empty = node('div', 'empty')
           #|    empty.append(
           #|      icon(done ? 'done' : 'inbox'),
-          #|      node('h2', '', filter ? '没有符合筛选的内容' : done ? '还没有已完成的内容' : '暂无待处理内容'),
+          #|      node('h2', '', filter || q ? '没有符合筛选的内容' : done ? '还没有已完成的内容' : '暂无待处理内容'),
           #|    )
-          #|    if (filter)
+          #|    if (filter || q)
           #|      empty.append(
           #|        button(
           #|          '清除筛选',
           #|          null,
           #|          () => {
           #|            $('filter').value = ''
+          #|            if ($('search')) $('search').value = ''
           #|            render()
           #|          },
           #|          'accent',
@@ -423,9 +488,11 @@ pub fn web_asset_text(name : String) -> String? {
           #|    $('alert').hidden = false
           #|    $('alert').textContent = e instanceof TypeError ? '连接已断开，请检查本机服务。正在重试…' : e.message
           #|    $('power').disabled = true
+          #|    $('exportZip').disabled = true
           #|    $('power').querySelector('span').textContent = '未连接'
           #|    $('power').setAttribute('aria-checked', false)
           #|    $('connect').hidden = true
+          #|    $('qrWrap').hidden = true
           #|  }
           #|}
           #|$('pending').onclick = () => {
@@ -437,8 +504,19 @@ pub fn web_asset_text(name : String) -> String? {
           #|  render()
           #|}
           #|$('filter').onchange = render
+          #|$('search').oninput = render
           #|$('copyAddr').onclick = () => copy(state.address)
           #|$('power').onclick = () => act(state.active ? 'pause' : 'resume')
+          #|$('exportZip').onclick = () => act('export-bundle')
+          #|$('qrWrap').onclick = () => {
+          #|  if (!state?.active) return
+          #|  const box = node('div', 'qr-modal')
+          #|  const big = node('img', 'qr-large')
+          #|  big.src = $('qr').src
+          #|  big.alt = '发送地址二维码'
+          #|  box.append(big, node('p', 'path', state.address + '  ·  口令 ' + state.pin))
+          #|  dialog('手机扫码打开', box, [button('复制地址', 'copy', () => copy(state.address), 'primary')])
+          #|}
           #|$('rotate').onclick = () =>
           #|  confirm('更换临时口令？', '当前连接将失效。请在手机上重新输入口令。', '更换口令', () => act('rotate'))
           #|$('settings').onclick = () => {
@@ -448,18 +526,25 @@ pub fn web_asset_text(name : String) -> String? {
           #|    node(
           #|      'p',
           #|      '',
-          #|      '电脑和手机需在同一可信网络。用启动脚本选择电脑的局域网 IPv4 地址，再用手机浏览器打开该地址。HTTP 明文传输，请勿发送敏感资料。',
+          #|      '电脑和手机需在同一可信网络。用启动脚本或 --bind 选择电脑的局域网 IPv4 地址，再用手机扫码或浏览器打开该地址。HTTP 明文传输，请勿发送敏感资料。',
           #|    ),
           #|    node('h3', '', '接收与口令'),
           #|    node('p', '', '手机闲置 10 分钟需重新验证。暂停接收会关闭发送端口，原有记录仍可使用。'),
-          #|    node('h3', '', '截图保存目录'),
+          #|    node('h3', '', '截图与归档导出目录'),
           #|    node('p', 'path', state?.exportDir || '未连接'),
           #|    node('p', '', '启动时可通过 JZY_EXPORT 指定其他目录。'),
           #|  )
           #|  dialog('接收设置', info)
           #|}
+          #|// Connect SSE for real-time updates; keep a fallback timer in case SSE reconnects.
+          #|function connectEvents() {
+          #|  if (typeof EventSource === 'undefined') return
+          #|  const es = new EventSource('/events?admin=' + encodeURIComponent(admin))
+          #|  es.addEventListener('sync', () => refresh())
+          #|}
           #|refresh()
-          #|setInterval(refresh, 2000)
+          #|connectEvents()
+          #|setInterval(refresh, 2500)
           #|
         ),
       )
@@ -627,6 +712,7 @@ pub fn web_asset_text(name : String) -> String? {
           #|  shield: 'm12 2 9 4c0 9-3 13-9 16-6-3-9-7-9-16ZM8 12l3 3 5-6',
           #|  down: 'm6 9 6 6 6-6',
           #|  folder: 'M3 5h7l2 3h9v12H3Z',
+          #|  archive: 'M21 8v13H3V8M1 3h22v5H1zM10 12h4',
           #|  wifi: 'M2 8q10-9 20 0M5 12q7-7 14 0M8.5 16q3.5-3.5 7 0M12 20h.01',
           #|}
           #|export function icon(name) {
@@ -678,8 +764,16 @@ pub fn web_asset_text(name : String) -> String? {
           #|#settings svg{width:21px;height:21px}
           #|.banner{margin-top:30px;display:flex;justify-content:space-between;position:relative;align-items:center;min-height:196px;padding:28px 36px;border-radius:20px;overflow:hidden;background:linear-gradient(110deg,#eef5ff 8%,#e7f0ff 55%,#dceaff);border:1px solid #d7e5fc}
           #|.banner:before{content:"";position:absolute;inset:0;background:radial-gradient(#95b8fa80 1px,transparent 1px) 0 0/16px 16px;mask-image:linear-gradient(90deg,transparent 44%,black)}
-          #|.tray{width:37%;position:absolute;right:3%;max-height:100%}
-          #|.welcome{z-index:1}
+          #|.tray{width:31%;position:absolute;right:2%;max-height:100%;opacity:.55;pointer-events:none}
+          #|.welcome{z-index:1;flex:1;min-width:0}
+          #|.qr-card{z-index:2;flex-direction:column;gap:6px;height:auto;padding:10px;border-radius:14px;background:white;border:1px solid #d4e3fc;box-shadow:0 4px 16px #1e4bb814;margin-left:20px}
+          #|.qr-card:hover{background:#fbfdff;border-color:#9bbbfa}
+          #|.qr-card img{width:112px;height:112px;display:block;border-radius:6px}
+          #|.qr-card small{font-size:12px;color:#526485}
+          #|.qr-modal{text-align:center}
+          #|.qr-large{width:240px;height:240px;display:block;margin:0 auto 14px;border-radius:10px;border:1px solid var(--line)}
+          #|.search{height:35px;width:190px;border:1px solid #dfe5ef;border-radius:9px;background:white;padding:0 12px;font-size:13px;color:var(--ink)}
+          #|.search::placeholder{color:#8c98ad}
           #|h1{font-size:25px;letter-spacing:.02em;line-height:1.4}
           #|p{color:var(--gray);line-height:1.75;margin-top:6px}
           #|.banner p{color:#576c8c}
@@ -734,7 +828,7 @@ pub fn web_asset_text(name : String) -> String? {
           #|.snippet{font-size:14px;line-height:22px;background:#f6f8fc;padding:10px 13px;border-radius:9px;color:#2d3955}
           #|.snippet div,.lineText,.url,.domain{white-space:pre;overflow:hidden;text-overflow:ellipsis}
           #|.number{color:#98a5bb;user-select:none;padding-right:16px}
-          #|.keyword{color:#8151d5}.literal{color:#087d65}.comment{color:#677b96}
+          #|.keyword{color:#8151d5;font-weight:500}.type{color:#0f6cbd}.literal{color:#087d65}.number-lit{color:#c05600}.comment{color:#677b96;font-style:italic}.preproc{color:#285ef2}.func{color:#2154d4}.decorator{color:#9a44b5}.operator{color:#495a78}.punct{color:#5e6d87}
           #|.lineText{font-size:15px;line-height:25px}
           #|.domain{display:block;font-size:17px;font-weight:600;width:fit-content;max-width:100%}
           #|.url{color:#738098;margin-top:4px;font-size:14px}
@@ -799,7 +893,7 @@ pub fn web_asset_text(name : String) -> String? {
           #|  article{padding:18px;gap:12px}.actions button:not(.square){padding:0 10px}
           #|}
           #|@media(max-width:760px){
-          #|  .tray,.subtitle,.usage{display:none}
+          #|  .tray,.subtitle,.usage,.qr-card,.search{display:none}
           #|  .bar{height:64px;gap:7px}.logo{width:30px;height:30px}.bar strong{font-size:19px}
           #|  .wrap{width:calc(100% - 28px)}
           #|  .banner{min-height:0;margin-top:18px;padding:19px}

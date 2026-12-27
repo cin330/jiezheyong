@@ -1,5 +1,6 @@
 ///|
 test "public API workflow for external consumers" {
+  assert_eq(@jiezheyong.Version, "0.2.0")
   assert_eq(@jiezheyong.Capacity, 20)
   assert_eq(@jiezheyong.MaxText, 65536)
   assert_eq(@jiezheyong.MaxImage, 10485760)
@@ -17,10 +18,14 @@ test "public API workflow for external consumers" {
     data_dir="data",
     export_dir="saved",
     demo=true,
+    show_qr=true,
   )
   assert_true(cfg.demo)
+  assert_true(cfg.show_qr)
   assert_eq(cfg.desktop_port, @jiezheyong.DefaultDesktopPort)
   assert_eq(cfg.phone_port, @jiezheyong.DefaultPhonePort)
-  assert_eq(@jiezheyong.image_ext(@jiezheyong.demo_image()), "png")
+  let info = @jiezheyong.inspect_image(@jiezheyong.demo_image())
+  assert_eq(info.width, 580)
+  assert_eq(info.height, 230)
   assert_true(@jiezheyong.web_asset("index.html") is Some(_))
 }

@@ -20,6 +20,7 @@ const paths = {
   shield: 'm12 2 9 4c0 9-3 13-9 16-6-3-9-7-9-16ZM8 12l3 3 5-6',
   down: 'm6 9 6 6 6-6',
   folder: 'M3 5h7l2 3h9v12H3Z',
+  archive: 'M21 8v13H3V8M1 3h22v5H1zM10 12h4',
   wifi: 'M2 8q10-9 20 0M5 12q7-7 14 0M8.5 16q3.5-3.5 7 0M12 20h.01',
 }
 export function icon(name) {
