@@ -1,0 +1,80 @@
+// Generated file, DON'T EDIT IT
+package "cin330/jiezheyong/archive"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn build_markdown_report(Array[BundleItem], title? : String) -> String
+
+pub fn build_zip_bundle(Array[BundleItem], exported_at_ms? : Int64) -> Bytes raise ArchiveError
+
+pub fn crc32(BytesView) -> UInt32
+
+pub fn deflate(BytesView) -> Bytes
+
+pub fn inflate(BytesView, max_output? : Int32) -> Bytes raise ArchiveError
+
+pub fn read_zip(Bytes) -> Array[ZipEntry] raise ArchiveError
+
+pub fn sha256(BytesView) -> Bytes
+
+pub fn sha256_hex(BytesView) -> String
+
+pub fn validate_entry_path(String) -> String raise ArchiveError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror ArchiveError {
+  InvalidPath(String)
+  InvalidZip(String)
+  UnsupportedMethod(Int32)
+  CrcMismatch(String, UInt32, UInt32)
+  SizeMismatch(String, Int32, Int32)
+  DeflateError(String)
+  DuplicateEntry(String)
+}
+
+// Types and methods
+pub struct BundleItem {
+  id : String
+  kind : String
+  received : Int64
+  done : Bool
+  text : String
+  host : String
+  lang : String
+  ext : String
+  width : Int32
+  height : Int32
+  image_data : Bytes?
+}
+pub fn BundleItem::new(id~ : String, kind~ : String, received~ : Int64, done~ : Bool, text~ : String, host~ : String, lang~ : String, ext~ : String, width~ : Int32, height~ : Int32, image_data~ : Bytes?) -> Self
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Compression {
+  Store
+  Deflate
+  Auto
+}
+
+type ZipBuilder
+pub fn ZipBuilder::add_file(Self, String, Bytes, compression? : Compression, mtime_ms? : Int64) -> Unit raise ArchiveError
+pub fn ZipBuilder::add_text(Self, String, String, compression? : Compression, mtime_ms? : Int64) -> Unit raise ArchiveError
+pub fn ZipBuilder::finish(Self) -> Bytes
+pub fn ZipBuilder::new() -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct ZipEntry {
+  name : String
+  data : Bytes
+  compressed_size : Int32
+  uncompressed_size : Int32
+  crc32 : UInt32
+  method_code : Int32
+}
+
+// Type aliases
+
+// Traits
