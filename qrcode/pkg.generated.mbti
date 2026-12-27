@@ -1,0 +1,92 @@
+// Generated file, DON'T EDIT IT
+package "cin330/jiezheyong/qrcode"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const MaxVersion : Int32 = 10
+
+pub fn available_data_modules(Int32) -> Int32 raise QrError
+
+pub fn data_codewords(Int32, EcLevel) -> Int32 raise QrError
+
+pub fn detect_mode(String) -> Mode
+
+pub fn encode(String, ec_level? : EcLevel) -> QrCode raise QrError
+
+pub fn encode_bytes(Bytes, ec_level? : EcLevel) -> QrCode raise QrError
+
+pub fn encode_svg(String, ec_level? : EcLevel, border? : Int32) -> String raise QrError
+
+pub fn encode_with_mask(String, mask~ : Int32, ec_level? : EcLevel) -> QrCode raise QrError
+
+pub fn format_info_bits(EcLevel, Int32) -> Int32
+
+pub fn gf_mul(Int32, Int32) -> Int32
+
+pub fn gf_pow(Int32) -> Int32
+
+pub fn rs_compute_ec(Array[Int32], Int32) -> Array[Int32]
+
+pub fn rs_generator(Int32) -> Array[Int32]
+
+pub fn total_codewords(Int32, EcLevel) -> Int32 raise QrError
+
+pub fn verify_format_bits(Int32) -> Bool
+
+pub fn verify_version_bits(Int32) -> Bool
+
+pub fn version_info_bits(Int32) -> Int32
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub suberror QrError {
+  PayloadTooLarge(Int32, Int32)
+  InvalidVersion(Int32)
+  InvalidMask(Int32)
+  MalformedMatrix(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum EcLevel {
+  Low
+  Medium
+  Quartile
+  High
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Mode {
+  Numeric
+  Alphanumeric
+  Byte
+}
+
+pub struct QrCode {
+  version : Int32
+  size : Int32
+  ec_level : EcLevel
+  mode : Mode
+  mask : Int32
+  penalty : Int32
+  modules : FixedArray[Bool]
+}
+pub fn QrCode::dark_count(Self) -> Int32
+pub fn QrCode::ec_level(Self) -> EcLevel
+pub fn QrCode::get(Self, Int32, Int32) -> Bool
+pub fn QrCode::mask(Self) -> Int32
+pub fn QrCode::mode(Self) -> Mode
+pub fn QrCode::penalty(Self) -> Int32
+pub fn QrCode::size(Self) -> Int32
+pub fn QrCode::to_ascii(Self, border? : Int32) -> String
+pub fn QrCode::to_svg(Self, border? : Int32, dark? : String, light? : String) -> String
+pub fn QrCode::to_terminal(Self, border? : Int32) -> String
+pub fn QrCode::verify(Self) -> Unit raise QrError
+pub fn QrCode::version(Self) -> Int32
+
+// Type aliases
+
+// Traits
